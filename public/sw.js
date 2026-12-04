@@ -1,4 +1,4 @@
-const CACHE_NAME = 'surviva-offline-v3';
+const CACHE_NAME = 'surviva-offline-v4';
 
 // Dynamically determine base path from service worker location
 const BASE_PATH = self.location.pathname.substring(0, self.location.pathname.lastIndexOf('/') + 1);
@@ -21,7 +21,7 @@ self.addEventListener('install', (event) => {
   );
 });
 
-// Activate: Clean old caches
+// Activate: Clean old caches immediately
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) => {
@@ -32,42 +32,45 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch: Offline Cache First with Network Fallback
+// Fetch: Network-First for HTML & Hashed Assets (with Offline Cache Fallback)
 self.addEventListener('fetch', (event) => {
   const request = event.request;
 
-  // Ignore non-GET or chrome-extension requests
+  // Ignore non-GET or cross-origin requests
   if (request.method !== 'GET' || !request.url.startsWith(self.location.origin)) {
     return;
   }
 
-  // Handle SPA navigation: if offline, return index.html
+  // Handle SPA navigation: always try fresh network first (no-store) so new deploys load immediately
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => {
-        return caches.match(`${BASE_PATH}index.html`) || caches.match(BASE_PATH);
-      })
+      fetch(request, { cache: 'no-store' })
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.ok) {
+            const copy = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(`${BASE_PATH}index.html`, copy));
+          }
+          return networkResponse;
+        })
+        .catch(() => {
+          return caches.match(`${BASE_PATH}index.html`) || caches.match(BASE_PATH);
+        })
     );
     return;
   }
 
-  // Assets (JS, CSS, SVGs, Fonts): Stale-While-Revalidate
+  // Assets (JS, CSS, SVGs): Network-First when online, Cache Fallback when offline
   event.respondWith(
-    caches.match(request).then((cachedResponse) => {
-      const fetchPromise = fetch(request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
+    fetch(request)
+      .then((networkResponse) => {
+        if (networkResponse && networkResponse.ok) {
           const responseToCache = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(request, responseToCache);
           });
         }
         return networkResponse;
-      }).catch(() => {
-        // Network failed (offline), cachedResponse will be returned
-        return cachedResponse;
-      });
-
-      return cachedResponse || fetchPromise;
-    })
+      })
+      .catch(() => caches.match(request))
   );
 });
