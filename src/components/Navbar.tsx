@@ -79,16 +79,7 @@ export const Navbar: React.FC<NavbarProps> = ({
     return '₹' + amt.toLocaleString('en-IN');
   };
 
-  const navItems = [
-    { id: 'dashboard', label: 'Overview', badge: `${survivalAnalysis.monthsRemaining}m` },
-    { id: 'accounts', label: 'Accounts', count: survivalAnalysis.totalCapital > 0 ? `₹${Math.round(survivalAnalysis.totalCapital / 1000)}k` : undefined },
-    { id: 'budget', label: 'Budget', count: survivalAnalysis.monthlyBurnRate > 0 ? `₹${Math.round(survivalAnalysis.monthlyBurnRate / 1000)}k` : undefined },
-    { id: 'expenses', label: 'Daily Expenses' },
-    { id: 'lent', label: 'Money Lent', count: survivalAnalysis.totalReceivables > 0 ? `₹${Math.round(survivalAnalysis.totalReceivables / 1000)}k` : undefined },
-    { id: 'debts', label: 'Debts & Loans', count: survivalAnalysis.totalPayables > 0 ? `₹${Math.round(survivalAnalysis.totalPayables / 1000)}k` : undefined },
-  ];
-
-  return (
+    return (
     <header className="sticky top-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 transition-colors w-full max-w-full">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 w-full">
         {/* Row 1: Brand & Key Utility Controls */}
@@ -294,39 +285,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Row 2: Clean Segmented Navigation Tabs */}
-        <div className="border-t border-slate-100 dark:border-slate-800/80 -mx-3 sm:-mx-6 lg:-mx-8 px-3 sm:px-6 lg:px-8 overflow-x-auto no-scrollbar">
-          <nav className="flex items-center gap-1.5 py-2 text-xs font-medium">
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`px-3 py-1.5 rounded-xl whitespace-nowrap transition-all flex items-center gap-1.5 shrink-0 select-none ${
-                    isActive
-                      ? 'bg-indigo-600 text-white font-bold shadow-sm shadow-indigo-600/20'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  {item.badge && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-extrabold ${
-                      isActive ? 'bg-white/20 text-white' : 'bg-indigo-50 dark:bg-indigo-950/80 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/40'
-                    }`}>
-                      {item.badge}
-                    </span>
-                  )}
-                  {item.count && !isActive && (
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">
-                      {item.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+        
       </div>
 
       {/* Confirmation Modal for Clear Data */}
