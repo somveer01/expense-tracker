@@ -12,6 +12,8 @@ import { SurvivalSimulatorModal } from './components/SurvivalSimulatorModal';
 import { OfflineBackupModal } from './components/OfflineBackupModal';
 import { ThemeSettingsModal } from './components/ThemeSettingsModal';
 import { LeftMenuDrawer } from './components/LeftMenuDrawer';
+import { AppLockScreen } from './components/AppLockScreen';
+import { AppLockModal } from './components/AppLockModal';
 import { 
   ShieldCheck, 
   WifiOff, 
@@ -42,6 +44,40 @@ export const App: React.FC = () => {
   const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
   const [isAddAccountOpen, setIsAddAccountOpen] = useState(false);
   const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
+  const [isLockModalOpen, setIsLockModalOpen] = useState(false);
+
+  // App Lock State (4-Digit PIN + Biometric)
+  const [storedPin, setStoredPin] = useState<string>(() => localStorage.getItem('surviva_app_pin') || '');
+  const [lockEnabled, setLockEnabled] = useState<boolean>(() => localStorage.getItem('surviva_lock_enabled') === 'true');
+  const [biometricEnabled, setBiometricEnabled] = useState<boolean>(() => localStorage.getItem('surviva_biometric_enabled') === 'true');
+  const [biometricCredId, setBiometricCredId] = useState<string | null>(() => localStorage.getItem('surviva_biometric_cred_id'));
+  const [isLocked, setIsLocked] = useState<boolean>(() => {
+    return localStorage.getItem('surviva_lock_enabled') === 'true' && Boolean(localStorage.getItem('surviva_app_pin'));
+  });
+
+  const handleEnablePin = (pin: string) => {
+    setStoredPin(pin);
+    setLockEnabled(true);
+    localStorage.setItem('surviva_app_pin', pin);
+    localStorage.setItem('surviva_lock_enabled', 'true');
+  };
+
+  const handleDisableLock = () => {
+    setLockEnabled(false);
+    setBiometricEnabled(false);
+    setIsLocked(false);
+    localStorage.setItem('surviva_lock_enabled', 'false');
+    localStorage.setItem('surviva_biometric_enabled', 'false');
+  };
+
+  const handleToggleBiometric = (enabled: boolean, credId?: string) => {
+    setBiometricEnabled(enabled);
+    localStorage.setItem('surviva_biometric_enabled', enabled ? 'true' : 'false');
+    if (credId) {
+      setBiometricCredId(credId);
+      localStorage.setItem('surviva_biometric_cred_id', credId);
+    }
+  };
 
   // Capture PWA install prompt
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -228,6 +264,8 @@ export const App: React.FC = () => {
         onOpenSimulator={() => setIsSimulatorOpen(true)}
         onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
         onOpenThemeModal={() => setIsThemeModalOpen(true)}
+        onOpenLockModal={() => setIsLockModalOpen(true)}
+        lockEnabled={lockEnabled}
       />
 
       {/* Desktop Footer */}
@@ -273,6 +311,26 @@ export const App: React.FC = () => {
         onClose={() => setIsOfflineModalOpen(false)}
         deferredInstallPrompt={deferredPrompt}
       />
+
+      <AppLockModal
+        isOpen={isLockModalOpen}
+        onClose={() => setIsLockModalOpen(false)}
+        lockEnabled={lockEnabled}
+        biometricEnabled={biometricEnabled}
+        onEnablePin={handleEnablePin}
+        onDisableLock={handleDisableLock}
+        onToggleBiometric={handleToggleBiometric}
+        onLockNow={() => setIsLocked(true)}
+      />
+
+      {isLocked && lockEnabled && storedPin && (
+        <AppLockScreen
+          storedPin={storedPin}
+          biometricEnabled={biometricEnabled}
+          biometricCredId={biometricCredId}
+          onUnlock={() => setIsLocked(false)}
+        />
+      )}
 
       <ThemeSettingsModal
         isOpen={isThemeModalOpen}
