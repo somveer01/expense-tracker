@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, Sparkles, ArrowRight, Wallet, TrendingDown } from 'lucide-react';
+import { Clock, Sparkles, Wallet, TrendingDown } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 
 interface MiniRunwayBannerProps {
@@ -8,7 +8,6 @@ interface MiniRunwayBannerProps {
 }
 
 export const MiniRunwayBanner: React.FC<MiniRunwayBannerProps> = ({ 
-  setActiveTab,
   onOpenSimulator 
 }) => {
   const { survivalAnalysis, accounts } = useApp();
@@ -70,17 +69,6 @@ export const MiniRunwayBanner: React.FC<MiniRunwayBannerProps> = ({
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span className="hidden xs:inline">Simulator</span>
-            </button>
-          )}
-
-          {setActiveTab && (
-            <button
-              onClick={() => setActiveTab('dashboard')}
-              className="px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-semibold flex items-center gap-1 border border-slate-200 dark:border-slate-700 transition"
-              title="View Full Dashboard"
-            >
-              <span>Dashboard</span>
-              <ArrowRight className="w-3 h-3 text-slate-500" />
             </button>
           )}
         </div>

@@ -136,178 +136,190 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
     }
   };
 
+  const bankAccounts = accounts.filter(a => a.accountType !== 'cash');
+  const cashAccounts = accounts.filter(a => a.accountType === 'cash');
+  const bankBalanceTotal = bankAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+  const cashTotal = cashAccounts.reduce((sum, a) => sum + (Number(a.balance) || 0), 0);
+
   return (
-    <div className="space-y-4">
-      {/* Top Banner (Compact) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
-        <div className="space-y-0.5">
-          <div className="flex items-center gap-2">
-            <span className="p-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-              <Wallet className="w-3.5 h-3.5" />
-            </span>
-            <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-              Bank Accounts & Capital
+    <div className="space-y-3.5">
+      {/* Compact Header */}
+      <div className="flex items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3.5 sm:p-4 shadow-xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="p-1.5 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 shrink-0">
+            <Wallet className="w-4 h-4" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+              Bank Accounts & Cash
             </h1>
-            <span className="text-[11px] px-2 py-0.2 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/40 font-bold">
-              {accounts.length} Active
-            </span>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {accounts.length} active {accounts.length === 1 ? 'account' : 'accounts'} • Simple balance overview
+            </p>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Total liquid survival fund across all accounts and cash.
-          </p>
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-3">
-          <div className="text-left sm:text-right">
-            <span className="text-[10px] text-slate-400 block font-semibold uppercase">Total Capital</span>
-            <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight">
-              {formatCurrency(survivalAnalysis.totalCapital)}
-            </span>
+        <button
+          onClick={openAddModal}
+          className="py-2 px-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition shadow-xs shrink-0 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Add Account</span>
+        </button>
+      </div>
+
+      {/* Simple 3-Column Summary Strip: Bank Balance, Cash, Total Remaining */}
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xs">
+          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide block">
+            Bank ({bankAccounts.length})
+          </span>
+          <div className="text-sm sm:text-lg font-black text-indigo-600 dark:text-indigo-400 tracking-tight mt-0.5 truncate">
+            {formatCurrency(bankBalanceTotal)}
           </div>
-          <button
-            onClick={openAddModal}
-            className="py-2 px-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition shadow-xs shrink-0 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add Account</span>
-          </button>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 sm:p-3.5 shadow-xs">
+          <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide block">
+            Cash ({cashAccounts.length})
+          </span>
+          <div className="text-sm sm:text-lg font-black text-amber-600 dark:text-amber-400 tracking-tight mt-0.5 truncate">
+            {formatCurrency(cashTotal)}
+          </div>
+        </div>
+
+        <div className="bg-gradient-to-br from-emerald-50/80 via-white to-slate-50 dark:from-emerald-950/20 dark:via-slate-900 dark:to-slate-900 border border-emerald-200/80 dark:border-emerald-900/40 rounded-2xl p-3 sm:p-3.5 shadow-xs">
+          <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wide block">
+            Total Left
+          </span>
+          <div className="text-sm sm:text-lg font-black text-emerald-600 dark:text-emerald-400 tracking-tight mt-0.5 truncate">
+            {formatCurrency(survivalAnalysis.totalCapital)}
+          </div>
         </div>
       </div>
 
-      {/* Modern Accounts Cards Grid (Compact) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      {/* Compact Accounts Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
         {accounts.map(acc => {
           const isQuickEditing = quickEditId === acc.id;
           const cardGradient = getAccountCardBg(acc.accountType);
-          const percentOfTotal = survivalAnalysis.totalCapital > 0 
-            ? ((acc.balance / survivalAnalysis.totalCapital) * 100).toFixed(0) 
-            : 0;
 
           return (
             <div 
               key={acc.id} 
-              className={`relative overflow-hidden rounded-2xl p-3.5 sm:p-4 shadow-xs hover:shadow-sm transition-all duration-150 bg-gradient-to-br border ${cardGradient} flex flex-col justify-between group`}
+              className={`rounded-2xl p-3.5 shadow-xs hover:shadow-sm transition-all duration-150 bg-gradient-to-br border ${cardGradient} flex flex-col justify-between gap-2.5 group`}
             >
-              <div>
-                {/* Header row */}
-                <div className="flex items-start justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 flex items-center justify-center shadow-xs border border-slate-200/60 dark:border-slate-700/60 shrink-0">
-                      {getAccountIcon(acc.accountType)}
-                    </div>
-                    <div>
-                      <h3 className="font-bold text-slate-900 dark:text-white text-sm leading-snug tracking-tight">
-                        {acc.bankName}
-                      </h3>
-                      <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                        <span className="capitalize font-semibold text-slate-700 dark:text-slate-300">
-                          {acc.accountType}
-                        </span>
-                        {acc.accountNumberLast4 && (
-                          <span>•••• {acc.accountNumberLast4}</span>
-                        )}
-                      </div>
-                    </div>
+              {/* Top Row: Icon, Name, Type, Actions */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-white dark:bg-slate-800 flex items-center justify-center shadow-xs border border-slate-200/60 dark:border-slate-700/60 shrink-0">
+                    {getAccountIcon(acc.accountType)}
                   </div>
-
-                  <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100 transition">
-                    <button
-                      onClick={() => openEditModal(acc)}
-                      className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg hover:bg-white/80 dark:hover:bg-slate-800 transition"
-                      title="Edit Account"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => {
-                        requestDeleteConfirm({
-                          title: 'Remove Bank Account',
-                          message: `Are you sure you want to remove "${acc.bankName}"?`,
-                          onConfirm: () => deleteAccount(acc.id)
-                        });
-                      }}
-                      className="p-1 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-white/80 dark:hover:bg-slate-800 transition"
-                      title="Delete Account"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-slate-900 dark:text-white text-sm leading-tight truncate">
+                      {acc.bankName}
+                    </h3>
+                    <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                      <span className="capitalize font-medium">{acc.accountType}</span>
+                      {acc.accountNumberLast4 && (
+                        <span>• {acc.accountNumberLast4}</span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
-                {/* Balance Card Section */}
-                <div className="mt-3 p-3 rounded-xl bg-white/90 dark:bg-slate-850/90 border border-slate-200/70 dark:border-slate-750 backdrop-blur-sm">
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mb-0.5 flex items-center justify-between">
-                    <span className="font-medium">Current Balance:</span>
-                    {!isQuickEditing && (
-                      <button
-                        onClick={() => {
-                          setQuickEditId(acc.id);
-                          setQuickBalance(acc.balance);
-                        }}
-                        className="text-[10px] text-indigo-600 dark:text-indigo-400 hover:underline font-bold"
-                      >
-                        Quick Edit
-                      </button>
-                    )}
-                  </div>
-
-                  {isQuickEditing ? (
-                    <div className="flex items-center gap-2 mt-1">
-                      <div className="relative flex-1">
-                        <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-bold">₹</span>
-                        <input
-                          type="number"
-                          autoFocus
-                          value={quickBalance}
-                          onChange={(e) => setQuickBalance(e.target.value === '' ? '' : Number(e.target.value))}
-                          className="w-full pl-6 pr-2 py-1 bg-white dark:bg-slate-900 border border-indigo-500 rounded-lg text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
-                        />
-                      </div>
-                      <button
-                        onClick={() => handleQuickBalanceSave(acc.id)}
-                        className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition"
-                        title="Save"
-                      >
-                        <Check className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => setQuickEditId(null)}
-                        className="p-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition"
-                        title="Cancel"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-                      {formatCurrency(acc.balance)}
-                    </div>
-                  )}
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <button
+                    onClick={() => openEditModal(acc)}
+                    className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg hover:bg-white/80 dark:hover:bg-slate-800 transition cursor-pointer"
+                    title="Edit Account"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    onClick={() => {
+                      requestDeleteConfirm({
+                        title: 'Remove Bank Account',
+                        message: `Are you sure you want to remove "${acc.bankName}"?`,
+                        onConfirm: () => deleteAccount(acc.id)
+                      });
+                    }}
+                    className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg hover:bg-white/80 dark:hover:bg-slate-800 transition cursor-pointer"
+                    title="Delete Account"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
 
-              {/* Bottom Info Bar */}
-              <div className="mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800 text-[11px] text-slate-400 dark:text-slate-500 flex justify-between items-center">
-                <span>Updated: {new Date(acc.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                <span className="font-semibold text-slate-600 dark:text-slate-400 bg-white/70 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-200/60 dark:border-transparent">
-                  {percentOfTotal}% of total
-                </span>
+              {/* Bottom Row: Balance & Quick Edit */}
+              <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/80">
+                {isQuickEditing ? (
+                  <div className="flex items-center gap-1.5">
+                    <div className="relative flex-1">
+                      <span className="absolute left-2.5 top-1.5 text-xs text-slate-400 font-bold">₹</span>
+                      <input
+                        type="number"
+                        autoFocus
+                        value={quickBalance}
+                        onChange={(e) => setQuickBalance(e.target.value === '' ? '' : Number(e.target.value))}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleQuickBalanceSave(acc.id);
+                          if (e.key === 'Escape') setQuickEditId(null);
+                        }}
+                        className="w-full pl-6 pr-2 py-1 bg-white dark:bg-slate-900 border border-indigo-500 rounded-lg text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      onClick={() => handleQuickBalanceSave(acc.id)}
+                      className="p-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition cursor-pointer"
+                      title="Save"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setQuickEditId(null)}
+                      className="p-1.5 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition cursor-pointer"
+                      title="Cancel"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
+                      {formatCurrency(acc.balance)}
+                    </div>
+                    <button
+                      onClick={() => {
+                        setQuickEditId(acc.id);
+                        setQuickBalance(acc.balance);
+                      }}
+                      className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer"
+                    >
+                      Edit Balance
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           );
         })}
 
-        {/* Add Account Card */}
-        <div 
+        {/* Compact Add Account Card */}
+        <button
+          type="button"
           onClick={openAddModal}
-          className="border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 rounded-3xl p-8 flex flex-col items-center justify-center text-center cursor-pointer transition min-h-[210px] group bg-white/40 dark:bg-slate-900/30 hover:bg-white dark:hover:bg-slate-900/60"
+          className="border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500/50 rounded-2xl p-4 flex items-center justify-center gap-2.5 text-center cursor-pointer transition group bg-white/40 dark:bg-slate-900/30 hover:bg-white dark:hover:bg-slate-900/60 min-h-[104px]"
         >
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-3 group-hover:scale-105 transition shadow-xs">
-            <Plus className="w-6 h-6" />
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 flex items-center justify-center group-hover:scale-105 transition shrink-0">
+            <Plus className="w-5 h-5" />
           </div>
-          <p className="font-bold text-slate-800 dark:text-slate-200 text-sm">Add Bank Account or Cash</p>
-          <p className="text-xs text-slate-400 mt-1">PNB, HDFC, SBI, Cash in Hand, etc.</p>
-        </div>
+          <div className="text-left">
+            <p className="font-bold text-slate-800 dark:text-slate-200 text-xs sm:text-sm">Add Bank or Cash</p>
+            <p className="text-[11px] text-slate-400">PNB, HDFC, SBI, Cash</p>
+          </div>
+        </button>
       </div>
 
       {/* Add / Edit Account Modal */}
