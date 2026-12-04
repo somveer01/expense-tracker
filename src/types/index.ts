@@ -32,6 +32,14 @@ export interface MoneyLent {
   repayments?: LentRepaymentEntry[];
 }
 
+export interface DebtPaymentEntry {
+  id: string;
+  amount: number;
+  date: string;
+  accountId?: string;
+  accountName?: string;
+}
+
 export interface DebtLoan {
   id: string;
   lenderName: string; // Bank name or Person name
@@ -43,6 +51,7 @@ export interface DebtLoan {
   dueDay?: number; // Day of month when payment is due
   notes?: string;
   status: 'active' | 'closed';
+  payments?: DebtPaymentEntry[];
 }
 
 export interface BudgetCategory {

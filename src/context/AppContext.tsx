@@ -28,7 +28,11 @@ interface AppContextType {
   // Debts & Loans (Payables)
   debts: DebtLoan[];
   addDebt: (item: Omit<DebtLoan, 'id' | 'remainingAmount' | 'status'>) => void;
-  recordDebtPayment: (id: string, amount: number) => void;
+  recordDebtPayment: (
+    id: string,
+    amount: number,
+    options?: { accountId?: string; date?: string; addToExpenses?: boolean; categoryId?: string }
+  ) => void;
   updateDebt: (id: string, item: Partial<DebtLoan>) => void;
   deleteDebt: (id: string) => void;
 
@@ -486,19 +490,75 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Debt/Loan from "${item.lenderName}" recorded!`);
   };
 
-  const recordDebtPayment = (id: string, amount: number) => {
+  const recordDebtPayment = (
+    id: string,
+    amount: number,
+    options?: { accountId?: string; date?: string; addToExpenses?: boolean; categoryId?: string }
+  ) => {
+    const targetDebt = debts.find(d => d.id === id);
+    const targetAcc = options?.accountId ? accounts.find(a => a.id === options.accountId) : undefined;
+    const payDate = options?.date || new Date().toISOString().split('T')[0];
+
     setDebts(prev => prev.map(item => {
       if (item.id !== id) return item;
       const newRepaid = item.amountRepaid + amount;
       const newRemaining = Math.max(0, item.totalAmount - newRepaid);
+      const newEntry = {
+        id: 'dpay-' + Date.now(),
+        amount,
+        date: payDate,
+        accountId: targetAcc?.id,
+        accountName: targetAcc?.bankName
+      };
       return {
         ...item,
         amountRepaid: newRepaid,
         remainingAmount: newRemaining,
-        status: newRemaining === 0 ? 'closed' : 'active'
+        status: newRemaining === 0 ? 'closed' : 'active',
+        payments: [...(item.payments || []), newEntry]
       };
     }));
-    showToast(`EMI payment of ₹${amount.toLocaleString('en-IN')} recorded!`);
+
+    if (targetAcc) {
+      setAccounts(prev => prev.map(acc => {
+        if (acc.id === targetAcc.id) {
+          return { ...acc, balance: Math.max(0, acc.balance - amount), updatedAt: new Date().toISOString() };
+        }
+        return acc;
+      }));
+    }
+
+    if (options?.addToExpenses && targetDebt) {
+      const monthKey = payDate.slice(0, 7);
+      const budget = getBudgetForMonth(monthKey);
+      const matchedCat =
+        (options.categoryId && budget.categories.find(c => c.id === options.categoryId)) ||
+        budget.categories.find(c => c.name.toLowerCase().includes('emi')) ||
+        budget.categories[0];
+
+      const newExp: DailyExpense = {
+        id: 'exp-' + Date.now(),
+        date: payDate,
+        categoryId: matchedCat?.id || 'cat-home-emi',
+        categoryName: matchedCat?.name || 'Home For EMI',
+        amount,
+        title: `EMI: ${targetDebt.lenderName}`,
+        bankAccountId: targetAcc?.id,
+        notes: 'Recorded from Debts & EMI',
+        createdAt: new Date().toISOString()
+      };
+      setDailyExpenses(prev => [newExp, ...prev]);
+    }
+
+    if (targetAcc && options?.addToExpenses) {
+      showToast(`EMI ₹${amount.toLocaleString('en-IN')} deducted from "${targetAcc.bankName}" & added to Daily Expenses!`);
+    } else if (targetAcc) {
+      showToast(`EMI ₹${amount.toLocaleString('en-IN')} paid & deducted from "${targetAcc.bankName}"!`);
+    } else if (options?.addToExpenses) {
+      showToast(`EMI ₹${amount.toLocaleString('en-IN')} recorded & added to Daily Expenses!`);
+    } else {
+      showToast(`EMI payment of ₹${amount.toLocaleString('en-IN')} recorded!`);
+    }
   };
 
   const updateDebt = (id: string, item: Partial<DebtLoan>) => {
