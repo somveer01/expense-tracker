@@ -18,7 +18,8 @@ import {
   MoreVertical,
   CheckCircle2,
   ChevronDown,
-  RefreshCw
+  RefreshCw,
+  Menu
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useApp } from '../context/AppContext';
@@ -30,6 +31,7 @@ interface NavbarProps {
   onOpenSimulator: () => void;
   onOpenOfflineModal: () => void;
   onOpenThemeModal: () => void;
+  onOpenLeftDrawer?: () => void;
   activeTab: string;
   setActiveTab: (tab: string) => void;
 }
@@ -39,6 +41,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenSimulator, 
   onOpenOfflineModal,
   onOpenThemeModal,
+  onOpenLeftDrawer,
   activeTab, 
   setActiveTab 
 }) => {
@@ -84,11 +87,22 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 w-full">
         {/* Row 1: Brand & Key Utility Controls */}
         <div className="flex items-center justify-between h-14 sm:h-16 gap-3 w-full">
-          {/* Logo & Brand */}
-          <div 
-            className="flex items-center gap-2.5 sm:gap-3 cursor-pointer shrink-0 select-none group" 
-            onClick={() => setActiveTab('dashboard')}
-          >
+          {/* Left: Menu Button + Logo & Brand */}
+          <div className="flex items-center gap-2 shrink-0">
+            {onOpenLeftDrawer && (
+              <button
+                type="button"
+                onClick={onOpenLeftDrawer}
+                className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80 transition cursor-pointer"
+                title="Open Menu & Settings"
+              >
+                <Menu className="w-4 h-4 sm:w-5 sm:h-5" />
+              </button>
+            )}
+            <div 
+              className="flex items-center gap-2.5 sm:gap-3 cursor-pointer shrink-0 select-none group" 
+              onClick={() => setActiveTab('dashboard')}
+            >
             <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center shadow-md shadow-indigo-500/20 group-hover:scale-105 transition shrink-0">
               <ShieldAlert className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
             </div>
@@ -104,6 +118,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <p className="text-[11px] text-slate-500 dark:text-slate-400 hidden md:block">
                 Layoff Runway & Emergency Finance
               </p>
+            </div>
             </div>
           </div>
 

@@ -11,6 +11,7 @@ import { AuthModal } from './components/AuthModal';
 import { SurvivalSimulatorModal } from './components/SurvivalSimulatorModal';
 import { OfflineBackupModal } from './components/OfflineBackupModal';
 import { ThemeSettingsModal } from './components/ThemeSettingsModal';
+import { LeftMenuDrawer } from './components/LeftMenuDrawer';
 import { 
   ShieldCheck, 
   WifiOff, 
@@ -24,17 +25,11 @@ import {
   AlertCircle,
   Info,
   X,
-  HandCoins,
-  CreditCard,
-  Sparkles,
-  Sliders,
   Plus,
-  Trash2,
-  RefreshCw
+  Trash2
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { useApp } from './context/AppContext';
-import { forceUpdateApp } from './utils/appUpdate';
 
 export const App: React.FC = () => {
   const { isOnline } = useAuth();
@@ -90,6 +85,7 @@ export const App: React.FC = () => {
         onOpenSimulator={() => setIsSimulatorOpen(true)}
         onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
         onOpenThemeModal={() => setIsThemeModalOpen(true)}
+        onOpenLeftDrawer={() => setIsMobileMoreOpen(true)}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
       />
@@ -223,144 +219,16 @@ export const App: React.FC = () => {
         </button>
       </nav>
 
-      {/* Mobile "More" Drawer Modal */}
-      {isMobileMoreOpen && (
-        <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60 backdrop-blur-sm sm:hidden animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 rounded-t-3xl p-5 shadow-2xl space-y-4 animate-in slide-in-from-bottom duration-200 max-h-[85vh] overflow-y-auto">
-            <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
-              <span className="text-sm font-bold text-slate-900 dark:text-white">More Features & Tools</span>
-              <button 
-                onClick={() => setIsMobileMoreOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-800 dark:hover:text-white rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 gap-2.5">
-              {/* Money Lent */}
-              <button
-                onClick={() => {
-                  setActiveTab('lent');
-                  setIsMobileMoreOpen(false);
-                }}
-                className={`p-3.5 rounded-2xl border flex items-center justify-between text-left transition ${
-                  activeTab === 'lent'
-                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800/60 font-bold'
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/80'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                    <HandCoins className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white block">Money Lent (Receivables)</span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Track money lent to friends</span>
-                  </div>
-                </div>
-                <strong className="text-xs text-amber-600 dark:text-amber-400 font-bold">
-                  {formatCurrency(survivalAnalysis.totalReceivables)}
-                </strong>
-              </button>
-
-              {/* Debts & Loans */}
-              <button
-                onClick={() => {
-                  setActiveTab('debts');
-                  setIsMobileMoreOpen(false);
-                }}
-                className={`p-3.5 rounded-2xl border flex items-center justify-between text-left transition ${
-                  activeTab === 'debts'
-                    ? 'bg-purple-50 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800/60 font-bold'
-                    : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/80'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center">
-                    <CreditCard className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <span className="text-xs font-bold text-slate-900 dark:text-white block">Debts & EMIs (Payables)</span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">Personal loans & credit cards</span>
-                  </div>
-                </div>
-                <strong className="text-xs text-purple-600 dark:text-purple-400 font-bold">
-                  {formatCurrency(survivalAnalysis.totalPayables)}
-                </strong>
-              </button>
-
-              {/* What-If Simulator */}
-              <button
-                onClick={() => {
-                  setIsMobileMoreOpen(false);
-                  setIsSimulatorOpen(true);
-                }}
-                className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 flex items-center gap-3 text-left"
-              >
-                <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white block">Layoff Survival Simulator</span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">What-if analysis: extend runway by cutting costs</span>
-                </div>
-              </button>
-
-              {/* Offline Backup */}
-              <button
-                onClick={() => {
-                  setIsMobileMoreOpen(false);
-                  setIsOfflineModalOpen(true);
-                }}
-                className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 flex items-center gap-3 text-left"
-              >
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <HardDrive className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white block">Backup & Restore</span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Download or upload JSON data</span>
-                </div>
-              </button>
-
-              {/* Theme Settings */}
-              <button
-                onClick={() => {
-                  setIsMobileMoreOpen(false);
-                  setIsThemeModalOpen(true);
-                }}
-                className="p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 flex items-center gap-3 text-left"
-              >
-                <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-center">
-                  <Sliders className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-slate-900 dark:text-white block">Theme & Font Settings</span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400">Customize text size & typography</span>
-                </div>
-              </button>
-
-              {/* Update App (Clear Cache) */}
-              <button
-                onClick={() => {
-                  setIsMobileMoreOpen(false);
-                  forceUpdateApp();
-                }}
-                className="p-3.5 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center gap-3 text-left cursor-pointer"
-              >
-                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                  <RefreshCw className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block">Update App (Clear Cache)</span>
-                  <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80">Fetch latest version without losing data</span>
-                </div>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <LeftMenuDrawer
+        isOpen={isMobileMoreOpen}
+        onClose={() => setIsMobileMoreOpen(false)}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onOpenAuth={() => setIsAuthOpen(true)}
+        onOpenSimulator={() => setIsSimulatorOpen(true)}
+        onOpenOfflineModal={() => setIsOfflineModalOpen(true)}
+        onOpenThemeModal={() => setIsThemeModalOpen(true)}
+      />
 
       {/* Desktop Footer */}
       <footer className="border-t border-slate-200/80 dark:border-slate-900 bg-white dark:bg-slate-950/80 py-6 text-center text-xs text-slate-500 hidden sm:block transition-colors">
