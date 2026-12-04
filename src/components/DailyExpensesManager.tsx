@@ -216,6 +216,40 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
     return Array.from(map.values()).sort((a, b) => b.total - a.total);
   })();
 
+  // Dynamic Account-Type-wise Expense Summary (only shows types with actual spending > 0)
+  const accountTypeSummary = (() => {
+    const labels: Record<string, string> = {
+      savings: 'Savings Account',
+      salary: 'Salary Account',
+      cash: 'Cash',
+      current: 'Current Account',
+      fd: 'Fixed Deposit',
+      wallet: 'Digital Wallet'
+    };
+    const map = new Map<string, { type: string; label: string; total: number; count: number }>();
+
+    monthExpenses.forEach(exp => {
+      if (!exp.bankAccountId) return;
+      const acc = accounts.find(a => a.id === exp.bankAccountId);
+      if (!acc) return;
+      const typeKey = acc.accountType || 'savings';
+      const existing = map.get(typeKey);
+      if (existing) {
+        existing.total += exp.amount;
+        existing.count += 1;
+      } else {
+        map.set(typeKey, {
+          type: typeKey,
+          label: labels[typeKey] || typeKey,
+          total: exp.amount,
+          count: 1
+        });
+      }
+    });
+
+    return Array.from(map.values()).filter(item => item.total > 0).sort((a, b) => b.total - a.total);
+  })();
+
   return (
     <div className="space-y-3.5">
       {/* Compact Header (Report Style) */}
@@ -278,6 +312,42 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Dynamic Account-Type-wise Spending Strip (Only shows types with expense > 0) */}
+      {accountTypeSummary.length > 0 && (
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 shadow-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+              <Wallet className="w-3.5 h-3.5 text-emerald-500" />
+              Spent by Account Type ({selectedMonth})
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {accountTypeSummary.map(item => (
+              <div
+                key={item.type}
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${
+                  item.type === 'cash'
+                    ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/40'
+                    : item.type === 'salary'
+                    ? 'bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-200/80 dark:border-indigo-800/40'
+                    : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800/40'
+                }`}
+              >
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {item.label}
+                </span>
+                <span className="font-black text-rose-600 dark:text-rose-400">
+                  {formatCurrency(item.total)}
+                </span>
+                <span className="text-[10px] text-slate-400 font-medium">
+                  ({item.count})
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* 2 Sub-Tabs: Daily Expense Report & Category-wise Summary */}
       <div className="grid grid-cols-2 gap-2 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-1.5 shadow-xs">
