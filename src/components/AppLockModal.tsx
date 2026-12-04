@@ -1,15 +1,19 @@
 import React, { useState, useEffect } from 'react';
-import { X, Lock, Fingerprint, ShieldCheck, KeyRound, Check } from 'lucide-react';
+import { X, Lock, Fingerprint, ShieldCheck, KeyRound, Check, Clock } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+
+export type AutoLockTimeout = 'immediate' | '60' | '300' | '900' | 'never';
 
 interface AppLockModalProps {
   isOpen: boolean;
   onClose: () => void;
   lockEnabled: boolean;
   biometricEnabled: boolean;
+  autoLockTimeout: AutoLockTimeout;
   onEnablePin: (pin: string) => void;
   onDisableLock: () => void;
   onToggleBiometric: (enabled: boolean, credId?: string) => void;
+  onChangeAutoLockTimeout: (timeout: AutoLockTimeout) => void;
   onLockNow: () => void;
 }
 
@@ -26,9 +30,11 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
   onClose,
   lockEnabled,
   biometricEnabled,
+  autoLockTimeout,
   onEnablePin,
   onDisableLock,
   onToggleBiometric,
+  onChangeAutoLockTimeout,
   onLockNow
 }) => {
   const { showToast } = useApp();
@@ -130,7 +136,7 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+      <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
@@ -269,6 +275,53 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
           >
             {registeringBio ? 'Wait...' : biometricEnabled ? 'Enabled' : 'Enable'}
           </button>
+        </div>
+
+        {/* Auto-Lock Timer Setting */}
+        <div className={`p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5 ${!lockEnabled ? 'opacity-50' : ''}`}>
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div>
+              <span className="text-xs font-bold text-slate-800 dark:text-white block">
+                Auto-Lock Timer
+              </span>
+              <span className="text-[10px] text-slate-500 dark:text-slate-400 block">
+                {lockEnabled ? 'Lock automatically after inactivity or app switch' : 'Enable PIN lock first to set timer'}
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {([
+              { value: 'immediate', label: 'Immediate' },
+              { value: '60', label: '1 Min' },
+              { value: '300', label: '5 Min' },
+              { value: '900', label: '15 Min' },
+              { value: 'never', label: 'App Open Only' }
+            ] as { value: AutoLockTimeout; label: string }[]).map(opt => {
+              const active = autoLockTimeout === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={!lockEnabled}
+                  onClick={() => {
+                    onChangeAutoLockTimeout(opt.value);
+                    showToast(`Auto-lock set to: ${opt.label}`);
+                  }}
+                  className={`py-1.5 px-2 rounded-xl text-[11px] font-bold transition cursor-pointer disabled:cursor-not-allowed ${
+                    active
+                      ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/25'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-indigo-400'
+                  } ${opt.value === 'never' ? 'col-span-2' : ''}`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>

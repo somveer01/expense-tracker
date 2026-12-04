@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Navbar } from './components/Navbar';
 import { Dashboard } from './components/Dashboard';
 import { AccountsManager } from './components/AccountsManager';
@@ -13,7 +13,7 @@ import { OfflineBackupModal } from './components/OfflineBackupModal';
 import { ThemeSettingsModal } from './components/ThemeSettingsModal';
 import { LeftMenuDrawer } from './components/LeftMenuDrawer';
 import { AppLockScreen } from './components/AppLockScreen';
-import { AppLockModal } from './components/AppLockModal';
+import { AppLockModal, AutoLockTimeout } from './components/AppLockModal';
 import { 
   ShieldCheck, 
   WifiOff, 
@@ -46,14 +46,22 @@ export const App: React.FC = () => {
   const [isMobileMoreOpen, setIsMobileMoreOpen] = useState(false);
   const [isLockModalOpen, setIsLockModalOpen] = useState(false);
 
-  // App Lock State (4-Digit PIN + Biometric)
+  // App Lock State (4-Digit PIN + Biometric + Auto-Lock Timer)
   const [storedPin, setStoredPin] = useState<string>(() => localStorage.getItem('surviva_app_pin') || '');
   const [lockEnabled, setLockEnabled] = useState<boolean>(() => localStorage.getItem('surviva_lock_enabled') === 'true');
   const [biometricEnabled, setBiometricEnabled] = useState<boolean>(() => localStorage.getItem('surviva_biometric_enabled') === 'true');
   const [biometricCredId, setBiometricCredId] = useState<string | null>(() => localStorage.getItem('surviva_biometric_cred_id'));
+  const [autoLockTimeout, setAutoLockTimeout] = useState<AutoLockTimeout>(() => {
+    const saved = localStorage.getItem('surviva_auto_lock_timeout');
+    if (saved === 'immediate' || saved === '60' || saved === '300' || saved === '900' || saved === 'never') {
+      return saved;
+    }
+    return '60';
+  });
   const [isLocked, setIsLocked] = useState<boolean>(() => {
     return localStorage.getItem('surviva_lock_enabled') === 'true' && Boolean(localStorage.getItem('surviva_app_pin'));
   });
+  const lastActiveRef = useRef<number>(Date.now());
 
   const handleEnablePin = (pin: string) => {
     setStoredPin(pin);
@@ -78,6 +86,61 @@ export const App: React.FC = () => {
       localStorage.setItem('surviva_biometric_cred_id', credId);
     }
   };
+
+  const handleChangeAutoLockTimeout = (timeout: AutoLockTimeout) => {
+    setAutoLockTimeout(timeout);
+    localStorage.setItem('surviva_auto_lock_timeout', timeout);
+    lastActiveRef.current = Date.now();
+  };
+
+  // Auto-Lock Timer (inactivity + background/tab switch)
+  useEffect(() => {
+    if (!lockEnabled || !storedPin || isLocked || autoLockTimeout === 'never') {
+      return;
+    }
+
+    if (autoLockTimeout === 'immediate') {
+      const handleVisibility = () => {
+        if (document.visibilityState === 'hidden' && !isLockModalOpen) {
+          setIsLocked(true);
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibility);
+      return () => document.removeEventListener('visibilitychange', handleVisibility);
+    }
+
+    const timeoutMs = Number(autoLockTimeout) * 1000;
+    let timerId: number;
+
+    const resetTimer = () => {
+      lastActiveRef.current = Date.now();
+      window.clearTimeout(timerId);
+      timerId = window.setTimeout(() => {
+        setIsLocked(true);
+      }, timeoutMs);
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActiveRef.current >= timeoutMs) {
+          setIsLocked(true);
+        } else {
+          resetTimer();
+        }
+      }
+    };
+
+    resetTimer();
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'] as const;
+    events.forEach(ev => window.addEventListener(ev, resetTimer, { passive: true }));
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearTimeout(timerId);
+      events.forEach(ev => window.removeEventListener(ev, resetTimer));
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [lockEnabled, storedPin, isLocked, autoLockTimeout, isLockModalOpen]);
 
   // Capture PWA install prompt
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
@@ -328,9 +391,11 @@ export const App: React.FC = () => {
         onClose={() => setIsLockModalOpen(false)}
         lockEnabled={lockEnabled}
         biometricEnabled={biometricEnabled}
+        autoLockTimeout={autoLockTimeout}
         onEnablePin={handleEnablePin}
         onDisableLock={handleDisableLock}
         onToggleBiometric={handleToggleBiometric}
+        onChangeAutoLockTimeout={handleChangeAutoLockTimeout}
         onLockNow={() => setIsLocked(true)}
       />
 
