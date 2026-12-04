@@ -21,6 +21,7 @@ interface AppContextType {
   moneyLent: MoneyLent[];
   addMoneyLent: (item: Omit<MoneyLent, 'id' | 'remainingAmount' | 'status'>) => void;
   recordLentRepayment: (id: string, amount: number, accountId?: string, date?: string, installmentId?: string) => void;
+  recordLentRepayments: (id: string, entries: Array<{ amount: number; accountId?: string; date: string }>) => void;
   updateMoneyLent: (id: string, item: Partial<MoneyLent>) => void;
   deleteMoneyLent: (id: string) => void;
 
@@ -407,6 +408,53 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const recordLentRepayments = (id: string, entries: Array<{ amount: number; accountId?: string; date: string }>) => {
+    const validEntries = entries.filter(e => e.amount > 0);
+    if (validEntries.length === 0) return;
+
+    const totalAdded = validEntries.reduce((sum, e) => sum + e.amount, 0);
+    const accountAdditions: Record<string, number> = {};
+
+    const newRepayments = validEntries.map((e, idx) => {
+      const targetAcc = e.accountId ? accounts.find(a => a.id === e.accountId) : undefined;
+      if (targetAcc) {
+        accountAdditions[targetAcc.id] = (accountAdditions[targetAcc.id] || 0) + e.amount;
+      }
+      return {
+        id: `rep-${Date.now()}-${idx}`,
+        amount: e.amount,
+        date: e.date || new Date().toISOString().split('T')[0],
+        accountId: targetAcc?.id,
+        accountName: targetAcc?.bankName,
+        status: 'paid' as const
+      };
+    });
+
+    setMoneyLent(prev => prev.map(item => {
+      if (item.id !== id) return item;
+      const newReceived = item.amountReceived + totalAdded;
+      const newRemaining = Math.max(0, item.totalAmount - newReceived);
+      const newStatus = newRemaining === 0 ? 'fully_settled' : 'partially_settled';
+      return {
+        ...item,
+        amountReceived: newReceived,
+        remainingAmount: newRemaining,
+        status: newStatus,
+        repayments: [...(item.repayments || []), ...newRepayments]
+      };
+    }));
+
+    if (Object.keys(accountAdditions).length > 0) {
+      setAccounts(prev => prev.map(acc => {
+        const addAmt = accountAdditions[acc.id];
+        if (!addAmt) return acc;
+        return { ...acc, balance: acc.balance + addAmt, updatedAt: new Date().toISOString() };
+      }));
+    }
+
+    showToast(`₹${totalAdded.toLocaleString('en-IN')} received (${validEntries.length} ${validEntries.length === 1 ? 'entry' : 'entries'})!`);
+  };
+
   const updateMoneyLent = (id: string, item: Partial<MoneyLent>) => {
     setMoneyLent(prev => prev.map(m => {
       if (m.id !== id) return m;
@@ -763,6 +811,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       moneyLent,
       addMoneyLent,
       recordLentRepayment,
+      recordLentRepayments,
       updateMoneyLent,
       deleteMoneyLent,
       debts,

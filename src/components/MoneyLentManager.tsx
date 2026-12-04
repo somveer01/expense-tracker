@@ -9,18 +9,24 @@ import {
   Phone, 
   X, 
   Wallet,
-  Calendar,
   CheckCircle2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { LentRepaymentEntry, MoneyLent } from '../types';
+import { MoneyLent } from '../types';
+
+interface ReceiptDraft {
+  id: string;
+  amount: number | '';
+  accountId: string;
+  date: string;
+}
 
 export const MoneyLentManager: React.FC = () => {
   const { 
     moneyLent, 
     accounts,
     addMoneyLent, 
-    recordLentRepayment, 
+    recordLentRepayments, 
     updateMoneyLent, 
     deleteMoneyLent, 
     survivalAnalysis, 
@@ -30,21 +36,17 @@ export const MoneyLentManager: React.FC = () => {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MoneyLent | null>(null);
 
-  // Form State
+  // Add/Edit Form State (Simple: just Name, Total Given, Date)
   const [borrowerName, setBorrowerName] = useState('');
   const [totalAmount, setTotalAmount] = useState<number | ''>('');
   const [amountReceived, setAmountReceived] = useState<number | ''>(0);
   const [lentDate, setLentDate] = useState(new Date().toISOString().split('T')[0]);
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
-  const [plannedInstallments, setPlannedInstallments] = useState<LentRepaymentEntry[]>([]);
 
-  // Repayment Modal
+  // Multi-Receipt Modal State
   const [repaymentItem, setRepaymentItem] = useState<MoneyLent | null>(null);
-  const [repaymentAmount, setRepaymentAmount] = useState<number | ''>('');
-  const [repaymentAccountId, setRepaymentAccountId] = useState<string>('');
-  const [repaymentDate, setRepaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
-  const [repaymentInstallmentId, setRepaymentInstallmentId] = useState<string | undefined>(undefined);
+  const [receiptDrafts, setReceiptDrafts] = useState<ReceiptDraft[]>([]);
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
 
@@ -56,7 +58,6 @@ export const MoneyLentManager: React.FC = () => {
     setLentDate(new Date().toISOString().split('T')[0]);
     setPhone('');
     setNotes('');
-    setPlannedInstallments([]);
     setIsAddModalOpen(true);
   };
 
@@ -68,16 +69,19 @@ export const MoneyLentManager: React.FC = () => {
     setLentDate(item.lentDate);
     setPhone(item.phone || '');
     setNotes(item.notes || '');
-    setPlannedInstallments(item.repayments ? [...item.repayments] : []);
     setIsAddModalOpen(true);
   };
 
-  const openRepaymentModal = (item: MoneyLent, installment?: LentRepaymentEntry) => {
+  const openRepaymentModal = (item: MoneyLent) => {
     setRepaymentItem(item);
-    setRepaymentAmount(installment ? installment.amount : item.remainingAmount);
-    setRepaymentAccountId(accounts[0]?.id || '');
-    setRepaymentDate(installment ? installment.date : new Date().toISOString().split('T')[0]);
-    setRepaymentInstallmentId(installment?.id);
+    setReceiptDrafts([
+      {
+        id: 'draft-' + Date.now(),
+        amount: '',
+        accountId: accounts[0]?.id || '',
+        date: new Date().toISOString().split('T')[0]
+      }
+    ]);
   };
 
   const parseNum = (v: any) => {
@@ -86,51 +90,12 @@ export const MoneyLentManager: React.FC = () => {
     return isNaN(n) ? 0 : n;
   };
 
-  const handleSplitInstallments = (count: number) => {
-    const total = parseNum(totalAmount);
-    const received = parseNum(amountReceived);
-    const remainingToSplit = Math.max(0, total - received);
-    const baseAmt = remainingToSplit > 0 ? Math.floor(remainingToSplit / count) : 0;
-    const remainder = remainingToSplit > 0 ? remainingToSplit - baseAmt * count : 0;
-
-    const paidOnes = plannedInstallments.filter(r => r.status !== 'pending');
-    const baseDate = new Date(lentDate || new Date().toISOString().split('T')[0]);
-
-    const newPending: LentRepaymentEntry[] = Array.from({ length: count }, (_, idx) => {
-      const d = new Date(baseDate);
-      d.setMonth(d.getMonth() + idx + 1);
-      return {
-        id: `plan-${Date.now()}-${idx}`,
-        amount: idx === count - 1 ? baseAmt + remainder : baseAmt,
-        date: d.toISOString().split('T')[0],
-        status: 'pending'
-      };
-    });
-
-    setPlannedInstallments([...paidOnes, ...newPending]);
-  };
-
-  const handleAddSingleInstallment = () => {
-    const baseDate = new Date(lentDate || new Date().toISOString().split('T')[0]);
-    baseDate.setMonth(baseDate.getMonth() + plannedInstallments.length + 1);
-    setPlannedInstallments(prev => [
-      ...prev,
-      {
-        id: `plan-${Date.now()}`,
-        amount: 0,
-        date: baseDate.toISOString().split('T')[0],
-        status: 'pending'
-      }
-    ]);
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!borrowerName.trim() || totalAmount === '') return;
 
     const parsedTotal = parseNum(totalAmount);
     const parsedReceived = parseNum(amountReceived);
-    const cleanedInstallments = plannedInstallments.filter(p => p.amount > 0);
 
     if (editingItem) {
       updateMoneyLent(editingItem.id, {
@@ -139,8 +104,7 @@ export const MoneyLentManager: React.FC = () => {
         amountReceived: parsedReceived,
         lentDate,
         phone: phone || undefined,
-        notes: notes || undefined,
-        repayments: cleanedInstallments.length > 0 ? cleanedInstallments : undefined
+        notes: notes || undefined
       });
     } else {
       addMoneyLent({
@@ -149,29 +113,52 @@ export const MoneyLentManager: React.FC = () => {
         amountReceived: parsedReceived,
         lentDate,
         phone: phone || undefined,
-        notes: notes || undefined,
-        repayments: cleanedInstallments.length > 0 ? cleanedInstallments : undefined
+        notes: notes || undefined
       });
     }
 
     setIsAddModalOpen(false);
   };
 
+  const addDraftRow = () => {
+    setReceiptDrafts(prev => [
+      ...prev,
+      {
+        id: 'draft-' + Date.now() + '-' + prev.length,
+        amount: '',
+        accountId: accounts[0]?.id || '',
+        date: new Date().toISOString().split('T')[0]
+      }
+    ]);
+  };
+
+  const updateDraftRow = (id: string, patch: Partial<ReceiptDraft>) => {
+    setReceiptDrafts(prev => prev.map(d => (d.id === id ? { ...d, ...patch } : d)));
+  };
+
+  const removeDraftRow = (id: string) => {
+    setReceiptDrafts(prev => (prev.length > 1 ? prev.filter(d => d.id !== id) : prev));
+  };
+
+  const totalDraftAmount = receiptDrafts.reduce((sum, d) => sum + parseNum(d.amount), 0);
+
   const handleRecordRepayment = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedAmt = parseNum(repaymentAmount);
-    if (!repaymentItem || parsedAmt <= 0) return;
+    if (!repaymentItem) return;
 
-    recordLentRepayment(
-      repaymentItem.id,
-      parsedAmt,
-      repaymentAccountId || undefined,
-      repaymentDate,
-      repaymentInstallmentId
-    );
+    const validEntries = receiptDrafts
+      .map(d => ({
+        amount: parseNum(d.amount),
+        accountId: d.accountId || undefined,
+        date: d.date
+      }))
+      .filter(d => d.amount > 0);
+
+    if (validEntries.length === 0) return;
+
+    recordLentRepayments(repaymentItem.id, validEntries);
     setRepaymentItem(null);
-    setRepaymentAmount('');
-    setRepaymentInstallmentId(undefined);
+    setReceiptDrafts([]);
   };
 
   const totalOriginalLent = moneyLent.reduce((acc, m) => acc + m.totalAmount, 0);
@@ -190,7 +177,7 @@ export const MoneyLentManager: React.FC = () => {
               Money Lent
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {moneyLent.length} {moneyLent.length === 1 ? 'record' : 'records'} • Track given & installments
+              {moneyLent.length} {moneyLent.length === 1 ? 'record' : 'records'} • Receive in parts anytime
             </p>
           </div>
         </div>
@@ -272,7 +259,7 @@ export const MoneyLentManager: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                      <span>{item.lentDate}</span>
+                      <span>Given: {item.lentDate}</span>
                       {item.phone && (
                         <span className="flex items-center gap-0.5 truncate">
                           • <Phone className="w-2.5 h-2.5" /> {item.phone}
@@ -316,7 +303,7 @@ export const MoneyLentManager: React.FC = () => {
                     <span className="text-[10px] font-semibold text-slate-400 ml-1">left</span>
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    Lent: {formatCurrency(item.totalAmount)} • Recv: {formatCurrency(item.amountReceived)}
+                    Given: {formatCurrency(item.totalAmount)} • Recv: {formatCurrency(item.amountReceived)}
                   </div>
                 </div>
 
@@ -324,7 +311,7 @@ export const MoneyLentManager: React.FC = () => {
                   <button
                     onClick={() => openRepaymentModal(item)}
                     className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-bold rounded-xl flex items-center gap-1 transition shadow-xs shrink-0 cursor-pointer"
-                    title="Record payment received"
+                    title="Receive partial or full payment"
                   >
                     <ArrowDownLeft className="w-3.5 h-3.5" />
                     <span>Receive</span>
@@ -345,56 +332,37 @@ export const MoneyLentManager: React.FC = () => {
                 </span>
               </div>
 
-              {/* Installments Schedule & History (Planned + Received) */}
+              {/* Received Parts History (Unlimited partial receipts) */}
               {item.repayments && item.repayments.length > 0 && (
                 <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 space-y-1">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
-                    Installments ({item.repayments.filter(r => r.status !== 'pending').length}/{item.repayments.length})
+                    Received Parts ({item.repayments.length})
                   </span>
-                  <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
-                    {item.repayments.map((rep, idx) => {
-                      const isPending = rep.status === 'pending';
-                      return (
-                        <div 
-                          key={rep.id} 
-                          className={`flex items-center justify-between text-[11px] px-2 py-1 rounded-lg border ${
-                            isPending
-                              ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/70 dark:border-amber-800/40'
-                              : 'bg-white/80 dark:bg-slate-800/70 border-slate-200/60 dark:border-slate-700/60'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className={`font-bold shrink-0 ${isPending ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
-                              #{idx + 1}
+                  <div className="space-y-1 max-h-32 overflow-y-auto pr-0.5">
+                    {item.repayments.map((rep, idx) => (
+                      <div 
+                        key={rep.id} 
+                        className="flex items-center justify-between text-[11px] bg-white/80 dark:bg-slate-800/70 px-2 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60"
+                      >
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
+                            #{idx + 1}
+                          </span>
+                          <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                            {formatCurrency(rep.amount)}
+                          </span>
+                          {rep.accountName && (
+                            <span className="text-slate-500 dark:text-slate-400 truncate">
+                              → {rep.accountName}
                             </span>
-                            {!isPending && <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />}
-                            <span className={`font-bold shrink-0 ${isPending ? 'text-slate-800 dark:text-slate-200' : 'text-emerald-600 dark:text-emerald-400'}`}>
-                              {formatCurrency(rep.amount)}
-                            </span>
-                            {rep.accountName && (
-                              <span className="text-slate-500 dark:text-slate-400 truncate">
-                                → {rep.accountName}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0 ml-1">
-                            <span className="text-[10px] text-slate-400">
-                              {rep.date}
-                            </span>
-                            {isPending && !isSettled && (
-                              <button
-                                type="button"
-                                onClick={() => openRepaymentModal(item, rep)}
-                                className="px-1.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-bold rounded-md cursor-pointer transition"
-                                title="Mark this installment received"
-                              >
-                                Receive
-                              </button>
-                            )}
-                          </div>
+                          )}
                         </div>
-                      );
-                    })}
+                        <span className="text-[10px] text-slate-400 shrink-0 ml-1">
+                          {rep.date}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -413,15 +381,15 @@ export const MoneyLentManager: React.FC = () => {
           </div>
           <div className="text-left">
             <p className="font-bold text-slate-800 dark:text-slate-200 text-xs sm:text-sm">Add Lent Record</p>
-            <p className="text-[11px] text-slate-400">Record money & 4-date schedule</p>
+            <p className="text-[11px] text-slate-400">Record money given to someone</p>
           </div>
         </button>
       </div>
 
-      {/* Add / Edit Lent Modal */}
+      {/* Add / Edit Lent Modal (Simple) */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl">
+          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl">
             <button
               onClick={() => setIsAddModalOpen(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -472,85 +440,9 @@ export const MoneyLentManager: React.FC = () => {
                 </div>
               </div>
 
-              {/* Return Schedule / Installments (e.g. 4 dates) */}
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-indigo-500" />
-                    Return Dates / Installments
-                  </span>
-                  <div className="flex items-center gap-1">
-                    {[2, 3, 4].map(cnt => (
-                      <button
-                        key={cnt}
-                        type="button"
-                        onClick={() => handleSplitInstallments(cnt)}
-                        className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50 rounded-lg hover:bg-indigo-100 cursor-pointer"
-                        title={`Split into ${cnt} installments`}
-                      >
-                        {cnt}x
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={handleAddSingleInstallment}
-                      className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 rounded-lg hover:bg-emerald-100 cursor-pointer"
-                    >
-                      + Date
-                    </button>
-                  </div>
-                </div>
-
-                {plannedInstallments.length === 0 ? (
-                  <p className="text-[11px] text-slate-400">
-                    Tap <strong>4x</strong> to auto-split into 4 dates, or <strong>+ Date</strong> to add custom dates.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
-                    {plannedInstallments.map((inst, idx) => (
-                      <div key={inst.id} className="flex items-center gap-1.5">
-                        <span className="text-[10px] font-bold text-slate-400 w-5 shrink-0">#{idx + 1}</span>
-                        <input
-                          type="number"
-                          min={0}
-                          disabled={inst.status === 'paid'}
-                          value={inst.amount === 0 ? '' : inst.amount}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? 0 : Number(e.target.value);
-                            setPlannedInstallments(prev => prev.map(p => p.id === inst.id ? { ...p, amount: val } : p));
-                          }}
-                          placeholder="₹ Amount"
-                          className="w-24 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-white disabled:opacity-60"
-                        />
-                        <input
-                          type="date"
-                          disabled={inst.status === 'paid'}
-                          value={inst.date}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setPlannedInstallments(prev => prev.map(p => p.id === inst.id ? { ...p, date: val } : p));
-                          }}
-                          className="flex-1 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white disabled:opacity-60"
-                        />
-                        {inst.status !== 'paid' && (
-                          <button
-                            type="button"
-                            onClick={() => setPlannedInstallments(prev => prev.filter(p => p.id !== inst.id))}
-                            className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
-                            title="Remove"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Already Repaid (₹)</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Already Received (₹)</label>
                   <input
                     type="number"
                     min={0}
@@ -579,7 +471,7 @@ export const MoneyLentManager: React.FC = () => {
                   type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. Lent for emergency expenses..."
+                  placeholder="e.g. Given without interest..."
                   className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 outline-none"
                 />
               </div>
@@ -604,10 +496,10 @@ export const MoneyLentManager: React.FC = () => {
         </div>
       )}
 
-      {/* Record Repayment Modal (With Account / Cash Selection & Auto-Add to Balance) */}
+      {/* Multi-Receipt Modal (Receive 1 or multiple parts into Bank/Cash) */}
       {repaymentItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl">
             <button
               onClick={() => setRepaymentItem(null)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -615,67 +507,116 @@ export const MoneyLentManager: React.FC = () => {
               <X className="w-5 h-5" />
             </button>
 
-            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">Record Payment Received</h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              <strong>{repaymentItem.borrowerName}</strong> • Remaining: <strong className="text-amber-600 dark:text-amber-400">{formatCurrency(repaymentItem.remainingAmount)}</strong>
-            </p>
+            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">Receive Payment (In Parts or Full)</h2>
+            <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 mb-3 pb-2.5 border-b border-slate-100 dark:border-slate-800">
+              <span><strong>{repaymentItem.borrowerName}</strong></span>
+              <span>
+                Balance Left: <strong className="text-amber-600 dark:text-amber-400">{formatCurrency(repaymentItem.remainingAmount)}</strong>
+              </span>
+            </div>
 
-            <form onSubmit={handleRecordRepayment} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Amount Received (₹)</label>
-                <input
-                  type="number"
-                  required
-                  min={1}
-                  max={repaymentItem.remainingAmount}
-                  value={repaymentAmount}
-                  onChange={(e) => setRepaymentAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                  placeholder={`Max ${repaymentItem.remainingAmount}`}
-                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-indigo-500 rounded-xl text-base font-bold text-slate-900 dark:text-white focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setRepaymentAmount(repaymentItem.remainingAmount)}
-                  className="mt-1.5 w-full py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs rounded-xl border border-slate-200 dark:border-slate-700 font-medium cursor-pointer"
-                >
-                  Full Balance ({formatCurrency(repaymentItem.remainingAmount)})
-                </button>
+            <form onSubmit={handleRecordRepayment} className="space-y-3">
+              <div className="space-y-2.5 max-h-64 overflow-y-auto pr-0.5">
+                {receiptDrafts.map((draft, idx) => (
+                  <div key={draft.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                        Receipt #{(repaymentItem.repayments?.length || 0) + idx + 1}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {idx === 0 && receiptDrafts.length === 1 && (
+                          <button
+                            type="button"
+                            onClick={() => updateDraftRow(draft.id, { amount: repaymentItem.remainingAmount })}
+                            className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+                          >
+                            Full ({formatCurrency(repaymentItem.remainingAmount)})
+                          </button>
+                        )}
+                        {receiptDrafts.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeDraftRow(draft.id)}
+                            className="text-slate-400 hover:text-rose-500 cursor-pointer"
+                            title="Remove"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Amount (₹)</label>
+                        <input
+                          type="number"
+                          required
+                          min={1}
+                          value={draft.amount}
+                          onChange={(e) => updateDraftRow(draft.id, { amount: e.target.value === '' ? '' : Number(e.target.value) })}
+                          placeholder="e.g. 10000"
+                          className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5">Date</label>
+                        <input
+                          type="date"
+                          required
+                          value={draft.date}
+                          onChange={(e) => updateDraftRow(draft.id, { date: e.target.value })}
+                          className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-0.5 flex items-center gap-1">
+                        <Wallet className="w-3 h-3 text-emerald-500" />
+                        <span>Received In (Bank / Cash)</span>
+                      </label>
+                      <select
+                        value={draft.accountId}
+                        onChange={(e) => updateDraftRow(draft.id, { accountId: e.target.value })}
+                        className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-semibold focus:border-indigo-500 focus:outline-none cursor-pointer"
+                      >
+                        {accounts.map(acc => (
+                          <option key={acc.id} value={acc.id}>
+                            [{acc.accountType === 'cash' ? 'Cash' : 'Bank'}] {acc.bankName} ({formatCurrency(acc.balance)})
+                          </option>
+                        ))}
+                        <option value="">Don't add to any account</option>
+                      </select>
+                    </div>
+                  </div>
+                ))}
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
-                  <Wallet className="w-3.5 h-3.5 text-emerald-500" />
-                  <span>Received In (Bank Account or Cash)</span>
-                </label>
-                <select
-                  value={repaymentAccountId}
-                  onChange={(e) => setRepaymentAccountId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-indigo-500 cursor-pointer"
-                >
-                  {accounts.map(acc => (
-                    <option key={acc.id} value={acc.id}>
-                      [{acc.accountType === 'cash' ? 'Cash' : 'Bank'}] {acc.bankName} ({formatCurrency(acc.balance)})
-                    </option>
-                  ))}
-                  <option value="">Don't add to any account</option>
-                </select>
-                <p className="text-[10px] text-slate-400 mt-1">
-                  Selected account / cash balance will automatically increase.
-                </p>
-              </div>
+              {/* Add Another Part Button */}
+              <button
+                type="button"
+                onClick={addDraftRow}
+                className="w-full py-2 border border-dashed border-indigo-300 dark:border-indigo-700/60 hover:border-indigo-500 text-indigo-600 dark:text-indigo-400 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 transition cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Another Part (Multiple Receive)</span>
+              </button>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Received Date</label>
-                <input
-                  type="date"
-                  required
-                  value={repaymentDate}
-                  onChange={(e) => setRepaymentDate(e.target.value)}
-                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
-                />
-              </div>
+              {/* Live After-Receipt Summary */}
+              {totalDraftAmount > 0 && (
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/40 text-xs">
+                  <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                    Receiving: <strong>{formatCurrency(totalDraftAmount)}</strong>
+                  </span>
+                  <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                    New Balance: <strong>{formatCurrency(Math.max(0, repaymentItem.remainingAmount - totalDraftAmount))}</strong>
+                  </span>
+                </div>
+              )}
 
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setRepaymentItem(null)}
@@ -687,7 +628,7 @@ export const MoneyLentManager: React.FC = () => {
                   type="submit"
                   className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition shadow-sm cursor-pointer"
                 >
-                  Confirm Payment
+                  Confirm Receive
                 </button>
               </div>
             </form>
