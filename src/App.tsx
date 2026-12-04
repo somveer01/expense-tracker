@@ -94,6 +94,17 @@ export const App: React.FC = () => {
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
 
+  if (isLocked && lockEnabled && storedPin) {
+    return (
+      <AppLockScreen
+        storedPin={storedPin}
+        biometricEnabled={biometricEnabled}
+        biometricCredId={biometricCredId}
+        onUnlock={() => setIsLocked(false)}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex flex-col font-sans selection:bg-indigo-500 selection:text-white transition-colors duration-200">
       {/* Offline Status Banner */}
@@ -322,15 +333,6 @@ export const App: React.FC = () => {
         onToggleBiometric={handleToggleBiometric}
         onLockNow={() => setIsLocked(true)}
       />
-
-      {isLocked && lockEnabled && storedPin && (
-        <AppLockScreen
-          storedPin={storedPin}
-          biometricEnabled={biometricEnabled}
-          biometricCredId={biometricCredId}
-          onUnlock={() => setIsLocked(false)}
-        />
-      )}
 
       <ThemeSettingsModal
         isOpen={isThemeModalOpen}

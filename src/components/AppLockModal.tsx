@@ -201,6 +201,7 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
               <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Enter 4-Digit PIN</label>
               <input
                 type="password"
+                autoComplete="new-password"
                 inputMode="numeric"
                 maxLength={4}
                 value={newPin}
@@ -214,6 +215,7 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
               <label className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Confirm PIN</label>
               <input
                 type="password"
+                autoComplete="new-password"
                 inputMode="numeric"
                 maxLength={4}
                 value={confirmPin}
@@ -257,7 +259,7 @@ export const AppLockModal: React.FC<AppLockModalProps> = ({
 
           <button
             type="button"
-            disabled={!lockEnabled || registeringBio}
+            disabled={!lockEnabled || !biometricSupported || registeringBio}
             onClick={handleEnableBiometric}
             className={`px-3 py-1.5 rounded-xl text-xs font-bold transition shrink-0 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               biometricEnabled

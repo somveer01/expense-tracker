@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { ShieldAlert, Fingerprint, Delete, Lock } from 'lucide-react';
+import { Fingerprint, Delete, Lock } from 'lucide-react';
 
 interface AppLockScreenProps {
   storedPin: string;
@@ -102,16 +102,20 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[200] bg-slate-950 text-white flex flex-col items-center justify-center p-5 select-none">
-      <div className="w-full max-w-xs flex flex-col items-center space-y-6">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="App Lock Screen"
+      className="fixed inset-0 z-[200] bg-slate-950 text-white flex flex-col items-center justify-center p-4 sm:p-5 overflow-y-auto min-h-[100dvh] select-none"
+    >
+      <div className="w-full max-w-xs flex flex-col items-center space-y-4 sm:space-y-5 my-auto py-2">
         {/* App Icon & Title */}
-        <div className="flex flex-col items-center space-y-2 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
-            <ShieldAlert className="w-7 h-7 text-white" />
+        <div className="flex flex-col items-center space-y-1.5 text-center">
+          <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 flex items-center justify-center shadow-lg shadow-indigo-500/30">
+            <Lock className="w-6 h-6 sm:w-7 sm:h-7 text-white" />
           </div>
-          <div className="flex items-center gap-1.5 text-sm font-extrabold tracking-tight">
-            <Lock className="w-3.5 h-3.5 text-indigo-400" />
-            <span>SurvivaTrack Locked</span>
+          <div className="text-sm sm:text-base font-extrabold tracking-tight text-white">
+            SurvivaTrack Locked
           </div>
           <p className="text-xs text-slate-400">
             Enter your 4-digit PIN to view finances
@@ -119,7 +123,10 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
         </div>
 
         {/* 4-Dot PIN Indicator */}
-        <div className="flex items-center justify-center gap-4 py-1">
+        <div
+          className="flex items-center justify-center gap-4 py-1"
+          aria-label={`Entered ${pin.length} of 4 digits`}
+        >
           {[0, 1, 2, 3].map(idx => (
             <div
               key={idx}
@@ -132,11 +139,14 @@ export const AppLockScreen: React.FC<AppLockScreenProps> = ({
           ))}
         </div>
 
-        {error && (
-          <p className="text-xs font-semibold text-rose-400 text-center -mt-2">
-            {error}
-          </p>
-        )}
+        {/* Fixed-height error slot to prevent layout shift */}
+        <div className="h-4 flex items-center justify-center">
+          {error && (
+            <p className="text-xs font-semibold text-rose-400 text-center">
+              {error}
+            </p>
+          )}
+        </div>
 
         {/* Numeric Keypad */}
         <div className="grid grid-cols-3 gap-3 w-full max-w-[260px]">
