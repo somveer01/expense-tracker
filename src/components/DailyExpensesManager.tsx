@@ -72,6 +72,7 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilterCategory, setSelectedFilterCategory] = useState<string>('all');
+  const [selectedFilterAccountType, setSelectedFilterAccountType] = useState<string>('all');
   const [activeSubTab, setActiveSubTab] = useState<'report' | 'summary'>('report');
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
@@ -184,7 +185,9 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
                           exp.categoryName.toLowerCase().includes(searchQuery.toLowerCase()) ||
                           (exp.notes && exp.notes.toLowerCase().includes(searchQuery.toLowerCase()));
     const matchesCategory = selectedFilterCategory === 'all' || exp.categoryId === selectedFilterCategory;
-    return matchesSearch && matchesCategory;
+    const expAccount = exp.bankAccountId ? accounts.find(a => a.id === exp.bankAccountId) : undefined;
+    const matchesAccountType = selectedFilterAccountType === 'all' || expAccount?.accountType === selectedFilterAccountType;
+    return matchesSearch && matchesCategory && matchesAccountType;
   });
 
   const totalSpentThisMonth = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
@@ -323,28 +326,39 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
-            {accountTypeSummary.map(item => (
-              <div
-                key={item.type}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs ${
-                  item.type === 'cash'
-                    ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/40'
-                    : item.type === 'salary'
-                    ? 'bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-200/80 dark:border-indigo-800/40'
-                    : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800/40'
-                }`}
-              >
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
-                  {item.label}
-                </span>
-                <span className="font-black text-rose-600 dark:text-rose-400">
-                  {formatCurrency(item.total)}
-                </span>
-                <span className="text-[10px] text-slate-400 font-medium">
-                  ({item.count})
-                </span>
-              </div>
-            ))}
+            {accountTypeSummary.map(item => {
+              const isSelected = selectedFilterAccountType === item.type;
+              return (
+                <button
+                  type="button"
+                  key={item.type}
+                  onClick={() => {
+                    setSelectedFilterAccountType(isSelected ? 'all' : item.type);
+                    setActiveSubTab('report');
+                  }}
+                  className={`flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs transition cursor-pointer ${
+                    isSelected
+                      ? 'ring-2 ring-indigo-500 border-indigo-500 bg-indigo-50 dark:bg-indigo-950/50'
+                      : item.type === 'cash'
+                      ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/40 hover:border-amber-400'
+                      : item.type === 'salary'
+                      ? 'bg-indigo-50/80 dark:bg-indigo-950/30 border-indigo-200/80 dark:border-indigo-800/40 hover:border-indigo-400'
+                      : 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200/80 dark:border-emerald-800/40 hover:border-emerald-400'
+                  }`}
+                  title={`Click to view all ${item.label} transactions`}
+                >
+                  <span className="font-semibold text-slate-700 dark:text-slate-200">
+                    {item.label}
+                  </span>
+                  <span className="font-black text-rose-600 dark:text-rose-400">
+                    {formatCurrency(item.total)}
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-medium">
+                    ({item.count})
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -411,13 +425,16 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
                 )}
               </div>
 
-              {/* 'All' Option + Category Dropdown */}
-              <div className="flex items-center gap-2 shrink-0">
+              {/* 'All' Option + Category Dropdown + Account Type Dropdown */}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={() => setSelectedFilterCategory('all')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
-                    selectedFilterCategory === 'all'
+                  onClick={() => {
+                    setSelectedFilterCategory('all');
+                    setSelectedFilterAccountType('all');
+                  }}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
+                    selectedFilterCategory === 'all' && selectedFilterAccountType === 'all'
                       ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
                   }`}
@@ -425,14 +442,14 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
                   All ({monthExpenses.length})
                 </button>
 
-                <div className="relative flex-1 sm:w-52">
+                <div className="relative flex-1 sm:w-44 min-w-[140px]">
                   <Filter className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-indigo-500 pointer-events-none" />
                   <select
                     value={selectedFilterCategory}
                     onChange={(e) => setSelectedFilterCategory(e.target.value)}
                     className="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
                   >
-                    <option value="all">Filter by Category...</option>
+                    <option value="all">All Categories</option>
                     {currentBudget.categories.map(c => {
                       const count = monthExpenses.filter(e => e.categoryId === c.id).length;
                       return (
@@ -441,6 +458,22 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
                         </option>
                       );
                     })}
+                  </select>
+                </div>
+
+                <div className="relative flex-1 sm:w-44 min-w-[140px]">
+                  <Wallet className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-emerald-500 pointer-events-none" />
+                  <select
+                    value={selectedFilterAccountType}
+                    onChange={(e) => setSelectedFilterAccountType(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  >
+                    <option value="all">All Account Types</option>
+                    {accountTypeSummary.map(item => (
+                      <option key={item.type} value={item.type}>
+                        {item.label} ({item.count})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
