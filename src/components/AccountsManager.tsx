@@ -31,7 +31,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   isAddModalOpen: parentAddModalOpen,
   setIsAddModalOpen: parentSetAddModalOpen
 }) => {
-  const { accounts, addAccount, updateAccount, recordAccountReceipt, updateAccountReceipt, deleteAccountReceipt, deleteAccount, survivalAnalysis, requestDeleteConfirm } = useApp();
+  const { accounts, moneyLent, addAccount, updateAccount, recordAccountReceipt, updateAccountReceipt, deleteAccountReceipt, deleteAccount, survivalAnalysis, requestDeleteConfirm } = useApp();
 
   const [internalModalOpen, setInternalModalOpen] = useState(false);
   const isModalOpen = parentAddModalOpen !== undefined ? parentAddModalOpen : internalModalOpen;
@@ -341,9 +341,15 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                           )}
                         </div>
                         <span className="text-[10px] text-slate-400 group-hover/bal:text-indigo-500 transition block">
-                          {acc.receipts && acc.receipts.length > 0
-                            ? `${acc.receipts.length} received • Tap for breakup`
-                            : 'Tap amount for breakup'}
+                          {(() => {
+                            const directCount = acc.receipts?.length || 0;
+                            const lentCount = moneyLent.reduce(
+                              (c, m) => c + (m.repayments?.filter(r => r.accountId === acc.id && r.status !== 'pending').length || 0),
+                              0
+                            );
+                            const totalCount = directCount + lentCount;
+                            return totalCount > 0 ? `${totalCount} received • Tap for breakup` : 'Tap amount for breakup';
+                          })()}
                         </span>
                       </button>
 
@@ -379,8 +385,19 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     {/* Expandable Breakup Div on Amount Click */}
                     {expandedBreakupId === acc.id && (() => {
                       const receipts = acc.receipts || [];
+                      const lentRecoveries = moneyLent.flatMap(m =>
+                        (m.repayments || [])
+                          .filter(r => r.accountId === acc.id && r.status !== 'pending')
+                          .map(r => ({
+                            id: r.id,
+                            borrowerName: m.borrowerName,
+                            amount: r.amount,
+                            date: r.date
+                          }))
+                      );
                       const receiptsTotal = receipts.reduce((sum, r) => sum + r.amount, 0);
-                      const openingOrOther = acc.balance - receiptsTotal;
+                      const lentTotal = lentRecoveries.reduce((sum, r) => sum + r.amount, 0);
+                      const openingOrOther = acc.balance - receiptsTotal - lentTotal;
 
                       return (
                         <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 space-y-2 animate-in fade-in duration-150">
@@ -391,12 +408,12 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                             </span>
                           </div>
 
-                          {receipts.length === 0 ? (
+                          {receipts.length === 0 && lentRecoveries.length === 0 ? (
                             <p className="text-[11px] text-slate-400 py-1">
                               No received entries logged yet. Tap <strong>Receive</strong> to record who gave money & date.
                             </p>
                           ) : (
-                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                            <div className="space-y-1.5 max-h-52 overflow-y-auto pr-0.5">
                               {receipts.map((rec) => {
                                 const isEditingRec = editingReceiptId === rec.id;
 
@@ -515,6 +532,32 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                                   </div>
                                 );
                               })}
+
+                              {/* Recovered Money Lent (Receivables returned to this account) */}
+                              {lentRecoveries.map((lr) => (
+                                <div
+                                  key={lr.id}
+                                  className="flex items-center justify-between gap-2 text-[11px] bg-amber-50/70 dark:bg-amber-950/20 px-2 py-1.5 rounded-lg border border-amber-200/70 dark:border-amber-800/40"
+                                >
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1">
+                                      <User className="w-3 h-3 text-amber-500 shrink-0" />
+                                      <span className="truncate">{lr.borrowerName}</span>
+                                      <span className="text-[9px] font-bold px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 shrink-0">
+                                        Lent Back
+                                      </span>
+                                    </div>
+                                    <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                                      <Calendar className="w-2.5 h-2.5 shrink-0" />
+                                      <span>{lr.date}</span>
+                                    </div>
+                                  </div>
+                                  <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                    +{formatCurrency(lr.amount)}
+                                  </span>
+                                </div>
+                              ))}
+
                               {openingOrOther !== 0 && (
                                 <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 px-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                                   <span>Opening / Other Balance</span>
