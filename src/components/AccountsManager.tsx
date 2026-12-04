@@ -12,7 +12,8 @@ import {
   Landmark,
   PiggyBank,
   Smartphone,
-  ArrowUpRight
+  ArrowUpRight,
+  ArrowDownLeft
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BankAccount } from '../types';
@@ -26,7 +27,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   isAddModalOpen: parentAddModalOpen,
   setIsAddModalOpen: parentSetAddModalOpen
 }) => {
-  const { accounts, addAccount, updateAccount, deleteAccount, survivalAnalysis, requestDeleteConfirm } = useApp();
+  const { accounts, addAccount, updateAccount, deleteAccount, survivalAnalysis, requestDeleteConfirm, showToast } = useApp();
 
   const [internalModalOpen, setInternalModalOpen] = useState(false);
   const isModalOpen = parentAddModalOpen !== undefined ? parentAddModalOpen : internalModalOpen;
@@ -43,6 +44,11 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   // Inline Quick Balance Edit
   const [quickEditId, setQuickEditId] = useState<string | null>(null);
   const [quickBalance, setQuickBalance] = useState<number | ''>('');
+
+  // Receive Money Modal
+  const [receivingAccount, setReceivingAccount] = useState<BankAccount | null>(null);
+  const [receiveAmount, setReceiveAmount] = useState<number | ''>('');
+  const [receiveNote, setReceiveNote] = useState('');
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
 
@@ -101,6 +107,23 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
       updateAccount(id, { balance: parseNumber(quickBalance) });
     }
     setQuickEditId(null);
+  };
+
+  const handleReceiveSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!receivingAccount) return;
+    const amt = parseNumber(receiveAmount);
+    if (amt <= 0) return;
+
+    updateAccount(receivingAccount.id, {
+      balance: receivingAccount.balance + amt
+    });
+    showToast(
+      `₹${amt.toLocaleString('en-IN')} added to "${receivingAccount.bankName}"${receiveNote.trim() ? ` (${receiveNote.trim()})` : ''}!`
+    );
+    setReceivingAccount(null);
+    setReceiveAmount('');
+    setReceiveNote('');
   };
 
   const getAccountIcon = (type: BankAccount['accountType']) => {
@@ -290,15 +313,31 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     <div className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
                       {formatCurrency(acc.balance)}
                     </div>
-                    <button
-                      onClick={() => {
-                        setQuickEditId(acc.id);
-                        setQuickBalance(acc.balance);
-                      }}
-                      className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer"
-                    >
-                      Edit Balance
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setReceivingAccount(acc);
+                          setReceiveAmount('');
+                          setReceiveNote('');
+                        }}
+                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer"
+                        title="Receive / Add money into this account"
+                      >
+                        <ArrowDownLeft className="w-3 h-3" />
+                        <span>Receive</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuickEditId(acc.id);
+                          setQuickBalance(acc.balance);
+                        }}
+                        className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -444,6 +483,87 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                   className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl transition shadow-md shadow-indigo-600/20"
                 >
                   {editingAccount ? 'Save Changes' : 'Add Account'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Receive Money Into Account Modal */}
+      {receivingAccount && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="relative w-full max-w-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl">
+            <button
+              onClick={() => setReceivingAccount(null)}
+              className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h2 className="text-base font-bold text-slate-900 dark:text-white mb-1">Receive Money</h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+              Add funds to <strong>{receivingAccount.bankName}</strong> • Current: <strong className="text-emerald-600 dark:text-emerald-400">{formatCurrency(receivingAccount.balance)}</strong>
+            </p>
+
+            <form onSubmit={handleReceiveSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Amount Received (₹) <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-2.5 text-slate-400 font-bold text-sm">₹</span>
+                  <input
+                    type="number"
+                    required
+                    autoFocus
+                    min={1}
+                    value={receiveAmount}
+                    onChange={(e) => setReceiveAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                    placeholder="e.g. 15000"
+                    className="w-full pl-8 pr-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-emerald-500 rounded-xl text-base font-bold text-slate-900 dark:text-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Source / Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={receiveNote}
+                  onChange={(e) => setReceiveNote(e.target.value)}
+                  placeholder="e.g. Salary, Refund, Cash deposit"
+                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              {parseNumber(receiveAmount) > 0 && (
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-800/40 text-xs">
+                  <span className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                    Adding: <strong>+{formatCurrency(parseNumber(receiveAmount))}</strong>
+                  </span>
+                  <span className="text-slate-600 dark:text-slate-300 font-semibold">
+                    New Balance: <strong>{formatCurrency(receivingAccount.balance + parseNumber(receiveAmount))}</strong>
+                  </span>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setReceivingAccount(null)}
+                  className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition shadow-sm cursor-pointer flex items-center gap-1"
+                >
+                  <ArrowDownLeft className="w-3.5 h-3.5" />
+                  <span>Add to Balance</span>
                 </button>
               </div>
             </form>
