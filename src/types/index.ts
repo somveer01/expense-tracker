@@ -14,6 +14,7 @@ export interface LentRepaymentEntry {
   date: string;
   accountId?: string;
   accountName?: string;
+  status?: 'paid' | 'pending';
   notes?: string;
 }
 

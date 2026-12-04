@@ -8,10 +8,12 @@ import {
   User, 
   Phone, 
   X, 
-  Wallet
+  Wallet,
+  Calendar,
+  CheckCircle2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { MoneyLent } from '../types';
+import { LentRepaymentEntry, MoneyLent } from '../types';
 
 export const MoneyLentManager: React.FC = () => {
   const { 
@@ -33,15 +35,16 @@ export const MoneyLentManager: React.FC = () => {
   const [totalAmount, setTotalAmount] = useState<number | ''>('');
   const [amountReceived, setAmountReceived] = useState<number | ''>(0);
   const [lentDate, setLentDate] = useState(new Date().toISOString().split('T')[0]);
-  const [expectedReturnDate, setExpectedReturnDate] = useState('');
   const [phone, setPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [plannedInstallments, setPlannedInstallments] = useState<LentRepaymentEntry[]>([]);
 
   // Repayment Modal
   const [repaymentItem, setRepaymentItem] = useState<MoneyLent | null>(null);
   const [repaymentAmount, setRepaymentAmount] = useState<number | ''>('');
   const [repaymentAccountId, setRepaymentAccountId] = useState<string>('');
   const [repaymentDate, setRepaymentDate] = useState<string>(new Date().toISOString().split('T')[0]);
+  const [repaymentInstallmentId, setRepaymentInstallmentId] = useState<string | undefined>(undefined);
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
 
@@ -51,9 +54,9 @@ export const MoneyLentManager: React.FC = () => {
     setTotalAmount('');
     setAmountReceived(0);
     setLentDate(new Date().toISOString().split('T')[0]);
-    setExpectedReturnDate('');
     setPhone('');
     setNotes('');
+    setPlannedInstallments([]);
     setIsAddModalOpen(true);
   };
 
@@ -63,17 +66,18 @@ export const MoneyLentManager: React.FC = () => {
     setTotalAmount(item.totalAmount);
     setAmountReceived(item.amountReceived);
     setLentDate(item.lentDate);
-    setExpectedReturnDate(item.expectedReturnDate || '');
     setPhone(item.phone || '');
     setNotes(item.notes || '');
+    setPlannedInstallments(item.repayments ? [...item.repayments] : []);
     setIsAddModalOpen(true);
   };
 
-  const openRepaymentModal = (item: MoneyLent) => {
+  const openRepaymentModal = (item: MoneyLent, installment?: LentRepaymentEntry) => {
     setRepaymentItem(item);
-    setRepaymentAmount(item.remainingAmount);
+    setRepaymentAmount(installment ? installment.amount : item.remainingAmount);
     setRepaymentAccountId(accounts[0]?.id || '');
-    setRepaymentDate(new Date().toISOString().split('T')[0]);
+    setRepaymentDate(installment ? installment.date : new Date().toISOString().split('T')[0]);
+    setRepaymentInstallmentId(installment?.id);
   };
 
   const parseNum = (v: any) => {
@@ -82,12 +86,51 @@ export const MoneyLentManager: React.FC = () => {
     return isNaN(n) ? 0 : n;
   };
 
+  const handleSplitInstallments = (count: number) => {
+    const total = parseNum(totalAmount);
+    const received = parseNum(amountReceived);
+    const remainingToSplit = Math.max(0, total - received);
+    const baseAmt = remainingToSplit > 0 ? Math.floor(remainingToSplit / count) : 0;
+    const remainder = remainingToSplit > 0 ? remainingToSplit - baseAmt * count : 0;
+
+    const paidOnes = plannedInstallments.filter(r => r.status !== 'pending');
+    const baseDate = new Date(lentDate || new Date().toISOString().split('T')[0]);
+
+    const newPending: LentRepaymentEntry[] = Array.from({ length: count }, (_, idx) => {
+      const d = new Date(baseDate);
+      d.setMonth(d.getMonth() + idx + 1);
+      return {
+        id: `plan-${Date.now()}-${idx}`,
+        amount: idx === count - 1 ? baseAmt + remainder : baseAmt,
+        date: d.toISOString().split('T')[0],
+        status: 'pending'
+      };
+    });
+
+    setPlannedInstallments([...paidOnes, ...newPending]);
+  };
+
+  const handleAddSingleInstallment = () => {
+    const baseDate = new Date(lentDate || new Date().toISOString().split('T')[0]);
+    baseDate.setMonth(baseDate.getMonth() + plannedInstallments.length + 1);
+    setPlannedInstallments(prev => [
+      ...prev,
+      {
+        id: `plan-${Date.now()}`,
+        amount: 0,
+        date: baseDate.toISOString().split('T')[0],
+        status: 'pending'
+      }
+    ]);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!borrowerName.trim() || totalAmount === '') return;
 
     const parsedTotal = parseNum(totalAmount);
     const parsedReceived = parseNum(amountReceived);
+    const cleanedInstallments = plannedInstallments.filter(p => p.amount > 0);
 
     if (editingItem) {
       updateMoneyLent(editingItem.id, {
@@ -95,9 +138,9 @@ export const MoneyLentManager: React.FC = () => {
         totalAmount: parsedTotal,
         amountReceived: parsedReceived,
         lentDate,
-        expectedReturnDate: expectedReturnDate || undefined,
         phone: phone || undefined,
-        notes: notes || undefined
+        notes: notes || undefined,
+        repayments: cleanedInstallments.length > 0 ? cleanedInstallments : undefined
       });
     } else {
       addMoneyLent({
@@ -105,9 +148,9 @@ export const MoneyLentManager: React.FC = () => {
         totalAmount: parsedTotal,
         amountReceived: parsedReceived,
         lentDate,
-        expectedReturnDate: expectedReturnDate || undefined,
         phone: phone || undefined,
-        notes: notes || undefined
+        notes: notes || undefined,
+        repayments: cleanedInstallments.length > 0 ? cleanedInstallments : undefined
       });
     }
 
@@ -123,10 +166,12 @@ export const MoneyLentManager: React.FC = () => {
       repaymentItem.id,
       parsedAmt,
       repaymentAccountId || undefined,
-      repaymentDate
+      repaymentDate,
+      repaymentInstallmentId
     );
     setRepaymentItem(null);
     setRepaymentAmount('');
+    setRepaymentInstallmentId(undefined);
   };
 
   const totalOriginalLent = moneyLent.reduce((acc, m) => acc + m.totalAmount, 0);
@@ -145,7 +190,7 @@ export const MoneyLentManager: React.FC = () => {
               Money Lent
             </h1>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              {moneyLent.length} {moneyLent.length === 1 ? 'record' : 'records'} • Track given & recovered
+              {moneyLent.length} {moneyLent.length === 1 ? 'record' : 'records'} • Track given & installments
             </p>
           </div>
         </div>
@@ -300,36 +345,56 @@ export const MoneyLentManager: React.FC = () => {
                 </span>
               </div>
 
-              {/* Installment / Repayment History (1st, 2nd, 3rd...) */}
+              {/* Installments Schedule & History (Planned + Received) */}
               {item.repayments && item.repayments.length > 0 && (
                 <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 space-y-1">
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wide block">
-                    Received Installments
+                    Installments ({item.repayments.filter(r => r.status !== 'pending').length}/{item.repayments.length})
                   </span>
-                  <div className="space-y-1 max-h-24 overflow-y-auto pr-0.5">
-                    {item.repayments.map((rep, idx) => (
-                      <div 
-                        key={rep.id} 
-                        className="flex items-center justify-between text-[11px] bg-white/80 dark:bg-slate-800/70 px-2 py-1 rounded-lg border border-slate-200/60 dark:border-slate-700/60"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="font-bold text-indigo-600 dark:text-indigo-400 shrink-0">
-                            #{idx + 1}
-                          </span>
-                          <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                            {formatCurrency(rep.amount)}
-                          </span>
-                          {rep.accountName && (
-                            <span className="text-slate-500 dark:text-slate-400 truncate">
-                              → {rep.accountName}
+                  <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                    {item.repayments.map((rep, idx) => {
+                      const isPending = rep.status === 'pending';
+                      return (
+                        <div 
+                          key={rep.id} 
+                          className={`flex items-center justify-between text-[11px] px-2 py-1 rounded-lg border ${
+                            isPending
+                              ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/70 dark:border-amber-800/40'
+                              : 'bg-white/80 dark:bg-slate-800/70 border-slate-200/60 dark:border-slate-700/60'
+                          }`}
+                        >
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className={`font-bold shrink-0 ${isPending ? 'text-amber-600 dark:text-amber-400' : 'text-indigo-600 dark:text-indigo-400'}`}>
+                              #{idx + 1}
                             </span>
-                          )}
+                            {!isPending && <CheckCircle2 className="w-3 h-3 text-emerald-500 shrink-0" />}
+                            <span className={`font-bold shrink-0 ${isPending ? 'text-slate-800 dark:text-slate-200' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                              {formatCurrency(rep.amount)}
+                            </span>
+                            {rep.accountName && (
+                              <span className="text-slate-500 dark:text-slate-400 truncate">
+                                → {rep.accountName}
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0 ml-1">
+                            <span className="text-[10px] text-slate-400">
+                              {rep.date}
+                            </span>
+                            {isPending && !isSettled && (
+                              <button
+                                type="button"
+                                onClick={() => openRepaymentModal(item, rep)}
+                                className="px-1.5 py-0.5 bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-bold rounded-md cursor-pointer transition"
+                                title="Mark this installment received"
+                              >
+                                Receive
+                              </button>
+                            )}
+                          </div>
                         </div>
-                        <span className="text-[10px] text-slate-400 shrink-0 ml-1">
-                          {rep.date}
-                        </span>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
@@ -348,7 +413,7 @@ export const MoneyLentManager: React.FC = () => {
           </div>
           <div className="text-left">
             <p className="font-bold text-slate-800 dark:text-slate-200 text-xs sm:text-sm">Add Lent Record</p>
-            <p className="text-[11px] text-slate-400">Record money given to someone</p>
+            <p className="text-[11px] text-slate-400">Record money & 4-date schedule</p>
           </div>
         </button>
       </div>
@@ -356,7 +421,7 @@ export const MoneyLentManager: React.FC = () => {
       {/* Add / Edit Lent Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl">
+          <div className="relative w-full max-w-md max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xl">
             <button
               onClick={() => setIsAddModalOpen(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-slate-800 dark:hover:text-white p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -390,11 +455,100 @@ export const MoneyLentManager: React.FC = () => {
                     min={1}
                     value={totalAmount}
                     onChange={(e) => setTotalAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="20000"
+                    placeholder="50000"
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 outline-none"
                   />
                 </div>
 
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date Given</label>
+                  <input
+                    type="date"
+                    required
+                    value={lentDate}
+                    onChange={(e) => setLentDate(e.target.value)}
+                    className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 outline-none"
+                  />
+                </div>
+              </div>
+
+              {/* Return Schedule / Installments (e.g. 4 dates) */}
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-indigo-500" />
+                    Return Dates / Installments
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {[2, 3, 4].map(cnt => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => handleSplitInstallments(cnt)}
+                        className="px-2 py-0.5 text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50 rounded-lg hover:bg-indigo-100 cursor-pointer"
+                        title={`Split into ${cnt} installments`}
+                      >
+                        {cnt}x
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={handleAddSingleInstallment}
+                      className="px-2 py-0.5 text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 rounded-lg hover:bg-emerald-100 cursor-pointer"
+                    >
+                      + Date
+                    </button>
+                  </div>
+                </div>
+
+                {plannedInstallments.length === 0 ? (
+                  <p className="text-[11px] text-slate-400">
+                    Tap <strong>4x</strong> to auto-split into 4 dates, or <strong>+ Date</strong> to add custom dates.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-0.5">
+                    {plannedInstallments.map((inst, idx) => (
+                      <div key={inst.id} className="flex items-center gap-1.5">
+                        <span className="text-[10px] font-bold text-slate-400 w-5 shrink-0">#{idx + 1}</span>
+                        <input
+                          type="number"
+                          min={0}
+                          disabled={inst.status === 'paid'}
+                          value={inst.amount === 0 ? '' : inst.amount}
+                          onChange={(e) => {
+                            const val = e.target.value === '' ? 0 : Number(e.target.value);
+                            setPlannedInstallments(prev => prev.map(p => p.id === inst.id ? { ...p, amount: val } : p));
+                          }}
+                          placeholder="₹ Amount"
+                          className="w-24 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-900 dark:text-white disabled:opacity-60"
+                        />
+                        <input
+                          type="date"
+                          disabled={inst.status === 'paid'}
+                          value={inst.date}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setPlannedInstallments(prev => prev.map(p => p.id === inst.id ? { ...p, date: val } : p));
+                          }}
+                          className="flex-1 px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs text-slate-900 dark:text-white disabled:opacity-60"
+                        />
+                        {inst.status !== 'paid' && (
+                          <button
+                            type="button"
+                            onClick={() => setPlannedInstallments(prev => prev.filter(p => p.id !== inst.id))}
+                            className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                            title="Remove"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Already Repaid (₹)</label>
                   <input
@@ -406,46 +560,23 @@ export const MoneyLentManager: React.FC = () => {
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 outline-none"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Date Given</label>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone (Optional)</label>
                   <input
-                    type="date"
-                    required
-                    value={lentDate}
-                    onChange={(e) => setLentDate(e.target.value)}
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="98XXXXXXXX"
                     className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 outline-none"
                   />
                 </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Expected Return</label>
-                  <input
-                    type="date"
-                    value={expectedReturnDate}
-                    onChange={(e) => setExpectedReturnDate(e.target.value)}
-                    className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 outline-none"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Phone Number (Optional)</label>
-                <input
-                  type="text"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="98XXXXXXXX"
-                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:border-indigo-500 outline-none"
-                />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Notes (Optional)</label>
-                <textarea
-                  rows={2}
+                <input
+                  type="text"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="e.g. Lent for emergency expenses..."

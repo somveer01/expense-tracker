@@ -20,7 +20,7 @@ interface AppContextType {
   // Money Lent (Receivables)
   moneyLent: MoneyLent[];
   addMoneyLent: (item: Omit<MoneyLent, 'id' | 'remainingAmount' | 'status'>) => void;
-  recordLentRepayment: (id: string, amount: number, accountId?: string, date?: string) => void;
+  recordLentRepayment: (id: string, amount: number, accountId?: string, date?: string, installmentId?: string) => void;
   updateMoneyLent: (id: string, item: Partial<MoneyLent>) => void;
   deleteMoneyLent: (id: string) => void;
 
@@ -350,7 +350,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Money lent to "${item.borrowerName}" recorded!`);
   };
 
-  const recordLentRepayment = (id: string, amount: number, accountId?: string, date?: string) => {
+  const recordLentRepayment = (id: string, amount: number, accountId?: string, date?: string, installmentId?: string) => {
     const targetAcc = accountId ? accounts.find(a => a.id === accountId) : undefined;
     const entryDate = date || new Date().toISOString().split('T')[0];
 
@@ -359,19 +359,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const newReceived = item.amountReceived + amount;
       const newRemaining = Math.max(0, item.totalAmount - newReceived);
       const newStatus = newRemaining === 0 ? 'fully_settled' : 'partially_settled';
-      const newEntry = {
-        id: 'rep-' + Date.now(),
-        amount,
-        date: entryDate,
-        accountId: targetAcc?.id,
-        accountName: targetAcc?.bankName
-      };
+
+      let updatedRepayments = [...(item.repayments || [])];
+      if (installmentId) {
+        updatedRepayments = updatedRepayments.map(rep =>
+          rep.id === installmentId
+            ? {
+                ...rep,
+                amount,
+                date: entryDate,
+                accountId: targetAcc?.id,
+                accountName: targetAcc?.bankName,
+                status: 'paid' as const
+              }
+            : rep
+        );
+      } else {
+        updatedRepayments.push({
+          id: 'rep-' + Date.now(),
+          amount,
+          date: entryDate,
+          accountId: targetAcc?.id,
+          accountName: targetAcc?.bankName,
+          status: 'paid'
+        });
+      }
+
       return {
         ...item,
         amountReceived: newReceived,
         remainingAmount: newRemaining,
         status: newStatus,
-        repayments: [...(item.repayments || []), newEntry]
+        repayments: updatedRepayments
       };
     }));
 
