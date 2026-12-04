@@ -15,6 +15,7 @@ interface AppContextType {
   accounts: BankAccount[];
   addAccount: (acc: Omit<BankAccount, 'id' | 'updatedAt'>) => void;
   updateAccount: (id: string, acc: Partial<BankAccount>) => void;
+  recordAccountReceipt: (accountId: string, amount: number, receivedFrom: string, date: string, note?: string) => void;
   deleteAccount: (id: string) => void;
 
   // Money Lent (Receivables)
@@ -334,6 +335,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateAccount = (id: string, updated: Partial<BankAccount>) => {
     setAccounts(prev => prev.map(a => a.id === id ? { ...a, ...updated, updatedAt: new Date().toISOString() } : a));
     showToast(`Account updated successfully!`);
+  };
+
+  const recordAccountReceipt = (accountId: string, amount: number, receivedFrom: string, date: string, note?: string) => {
+    const target = accounts.find(a => a.id === accountId);
+    if (!target || amount <= 0) return;
+
+    const newReceipt = {
+      id: 'rec-' + Date.now(),
+      amount,
+      date: date || new Date().toISOString().split('T')[0],
+      receivedFrom: receivedFrom.trim() || 'Deposit',
+      note: note?.trim() || undefined
+    };
+
+    setAccounts(prev => prev.map(a => {
+      if (a.id !== accountId) return a;
+      return {
+        ...a,
+        balance: a.balance + amount,
+        updatedAt: new Date().toISOString(),
+        receipts: [newReceipt, ...(a.receipts || [])]
+      };
+    }));
+
+    showToast(`₹${amount.toLocaleString('en-IN')} received from "${newReceipt.receivedFrom}" in "${target.bankName}"!`);
   };
 
   const deleteAccount = (id: string) => {
@@ -867,6 +893,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       accounts,
       addAccount,
       updateAccount,
+      recordAccountReceipt,
       deleteAccount,
       moneyLent,
       addMoneyLent,

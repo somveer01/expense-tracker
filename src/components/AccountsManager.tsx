@@ -13,7 +13,11 @@ import {
   PiggyBank,
   Smartphone,
   ArrowUpRight,
-  ArrowDownLeft
+  ArrowDownLeft,
+  ChevronDown,
+  ChevronUp,
+  User,
+  Calendar
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { BankAccount } from '../types';
@@ -27,7 +31,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   isAddModalOpen: parentAddModalOpen,
   setIsAddModalOpen: parentSetAddModalOpen
 }) => {
-  const { accounts, addAccount, updateAccount, deleteAccount, survivalAnalysis, requestDeleteConfirm, showToast } = useApp();
+  const { accounts, addAccount, updateAccount, recordAccountReceipt, deleteAccount, survivalAnalysis, requestDeleteConfirm } = useApp();
 
   const [internalModalOpen, setInternalModalOpen] = useState(false);
   const isModalOpen = parentAddModalOpen !== undefined ? parentAddModalOpen : internalModalOpen;
@@ -48,7 +52,12 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   // Receive Money Modal
   const [receivingAccount, setReceivingAccount] = useState<BankAccount | null>(null);
   const [receiveAmount, setReceiveAmount] = useState<number | ''>('');
+  const [receivedFrom, setReceivedFrom] = useState('');
+  const [receiveDate, setReceiveDate] = useState(new Date().toISOString().split('T')[0]);
   const [receiveNote, setReceiveNote] = useState('');
+
+  // Expandable Breakup Div per Account
+  const [expandedBreakupId, setExpandedBreakupId] = useState<string | null>(null);
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
 
@@ -115,14 +124,16 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
     const amt = parseNumber(receiveAmount);
     if (amt <= 0) return;
 
-    updateAccount(receivingAccount.id, {
-      balance: receivingAccount.balance + amt
-    });
-    showToast(
-      `₹${amt.toLocaleString('en-IN')} added to "${receivingAccount.bankName}"${receiveNote.trim() ? ` (${receiveNote.trim()})` : ''}!`
+    recordAccountReceipt(
+      receivingAccount.id,
+      amt,
+      receivedFrom.trim() || 'Deposit',
+      receiveDate || new Date().toISOString().split('T')[0],
+      receiveNote
     );
     setReceivingAccount(null);
     setReceiveAmount('');
+    setReceivedFrom('');
     setReceiveNote('');
   };
 
@@ -309,35 +320,111 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                     </button>
                   </div>
                 ) : (
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight">
-                      {formatCurrency(acc.balance)}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => {
-                          setReceivingAccount(acc);
-                          setReceiveAmount('');
-                          setReceiveNote('');
-                        }}
-                        className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer"
-                        title="Receive / Add money into this account"
+                        onClick={() => setExpandedBreakupId(expandedBreakupId === acc.id ? null : acc.id)}
+                        className="text-left group/bal cursor-pointer min-w-0"
+                        title="Click to view received money breakup"
                       >
-                        <ArrowDownLeft className="w-3 h-3" />
-                        <span>Receive</span>
+                        <div className="text-lg sm:text-xl font-black text-emerald-600 dark:text-emerald-400 tracking-tight flex items-center gap-1">
+                          <span>{formatCurrency(acc.balance)}</span>
+                          {expandedBreakupId === acc.id ? (
+                            <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 group-hover/bal:text-indigo-500 transition block">
+                          {acc.receipts && acc.receipts.length > 0
+                            ? `${acc.receipts.length} received • Tap for breakup`
+                            : 'Tap amount for breakup'}
+                        </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setQuickEditId(acc.id);
-                          setQuickBalance(acc.balance);
-                        }}
-                        className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer"
-                      >
-                        Edit
-                      </button>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setReceivingAccount(acc);
+                            setReceiveAmount('');
+                            setReceivedFrom('');
+                            setReceiveDate(new Date().toISOString().split('T')[0]);
+                            setReceiveNote('');
+                          }}
+                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 transition shadow-xs cursor-pointer"
+                          title="Receive / Add money into this account"
+                        >
+                          <ArrowDownLeft className="w-3 h-3" />
+                          <span>Receive</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuickEditId(acc.id);
+                            setQuickBalance(acc.balance);
+                          }}
+                          className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer"
+                        >
+                          Edit
+                        </button>
+                      </div>
                     </div>
+
+                    {/* Expandable Breakup Div on Amount Click */}
+                    {expandedBreakupId === acc.id && (() => {
+                      const receipts = acc.receipts || [];
+                      const receiptsTotal = receipts.reduce((sum, r) => sum + r.amount, 0);
+                      const openingOrOther = acc.balance - receiptsTotal;
+
+                      return (
+                        <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/80 space-y-2 animate-in fade-in duration-150">
+                          <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide border-b border-slate-100 dark:border-slate-700/60 pb-1">
+                            <span>Balance Breakup</span>
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              Total: {formatCurrency(acc.balance)}
+                            </span>
+                          </div>
+
+                          {receipts.length === 0 ? (
+                            <p className="text-[11px] text-slate-400 py-1">
+                              No received entries logged yet. Tap <strong>Receive</strong> to record who gave money & date.
+                            </p>
+                          ) : (
+                            <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
+                              {receipts.map((rec) => (
+                                <div
+                                  key={rec.id}
+                                  className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 dark:bg-slate-900/60 px-2 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1">
+                                      <User className="w-3 h-3 text-indigo-500 shrink-0" />
+                                      <span className="truncate">{rec.receivedFrom}</span>
+                                    </div>
+                                    <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                                      <Calendar className="w-2.5 h-2.5" />
+                                      <span>{rec.date}</span>
+                                      {rec.note && <span className="truncate">• {rec.note}</span>}
+                                    </div>
+                                  </div>
+                                  <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                    +{formatCurrency(rec.amount)}
+                                  </span>
+                                </div>
+                              ))}
+                              {openingOrOther !== 0 && (
+                                <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 px-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                                  <span>Opening / Other Balance</span>
+                                  <span className="font-bold">{formatCurrency(openingOrOther)}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>
@@ -507,34 +594,63 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
             </p>
 
             <form onSubmit={handleReceiveSubmit} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Amount Received (₹) <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <span className="absolute left-3.5 top-2.5 text-slate-400 font-bold text-sm">₹</span>
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Amount (₹) <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-2.5 text-slate-400 font-bold text-sm">₹</span>
+                    <input
+                      type="number"
+                      required
+                      autoFocus
+                      min={1}
+                      value={receiveAmount}
+                      onChange={(e) => setReceiveAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="15000"
+                      className="w-full pl-7 pr-2.5 py-2 bg-slate-50 dark:bg-slate-800 border border-emerald-500 rounded-xl text-sm font-bold text-slate-900 dark:text-white focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Date <span className="text-rose-500">*</span>
+                  </label>
                   <input
-                    type="number"
+                    type="date"
                     required
-                    autoFocus
-                    min={1}
-                    value={receiveAmount}
-                    onChange={(e) => setReceiveAmount(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="e.g. 15000"
-                    className="w-full pl-8 pr-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-emerald-500 rounded-xl text-base font-bold text-slate-900 dark:text-white focus:outline-none"
+                    value={receiveDate}
+                    onChange={(e) => setReceiveDate(e.target.value)}
+                    className="w-full px-2.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
                   />
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Source / Note (Optional)
+                  Received From (Kisne Diya) <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={receivedFrom}
+                  onChange={(e) => setReceivedFrom(e.target.value)}
+                  placeholder="e.g. Salary, Ramesh, Client, Cash Deposit"
+                  className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Note (Optional)
                 </label>
                 <input
                   type="text"
                   value={receiveNote}
                   onChange={(e) => setReceiveNote(e.target.value)}
-                  placeholder="e.g. Salary, Refund, Cash deposit"
+                  placeholder="e.g. UPI transfer, Bonus"
                   className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
                 />
               </div>

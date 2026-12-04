@@ -1,3 +1,11 @@
+export interface AccountReceiptEntry {
+  id: string;
+  amount: number;
+  date: string;
+  receivedFrom: string;
+  note?: string;
+}
+
 export interface BankAccount {
   id: string;
   bankName: string; // e.g. "HDFC Bank", "PNB", "Chase", "Cash in Hand"
@@ -6,6 +14,7 @@ export interface BankAccount {
   balance: number;
   color?: string;
   updatedAt: string;
+  receipts?: AccountReceiptEntry[];
 }
 
 export interface LentRepaymentEntry {
