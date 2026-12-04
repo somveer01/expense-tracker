@@ -29,10 +29,12 @@ import {
   Sparkles,
   Sliders,
   Plus,
-  Trash2
+  Trash2,
+  RefreshCw
 } from 'lucide-react';
 import { useAuth } from './context/AuthContext';
 import { useApp } from './context/AppContext';
+import { forceUpdateApp } from './utils/appUpdate';
 
 export const App: React.FC = () => {
   const { isOnline } = useAuth();
@@ -336,6 +338,23 @@ export const App: React.FC = () => {
                 <div>
                   <span className="text-xs font-bold text-slate-900 dark:text-white block">Theme & Font Settings</span>
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">Customize text size & typography</span>
+                </div>
+              </button>
+
+              {/* Update App (Clear Cache) */}
+              <button
+                onClick={() => {
+                  setIsMobileMoreOpen(false);
+                  forceUpdateApp();
+                }}
+                className="p-3.5 rounded-2xl border border-emerald-200/80 dark:border-emerald-800/50 bg-emerald-50/70 dark:bg-emerald-950/30 flex items-center gap-3 text-left cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                  <RefreshCw className="w-5 h-5" />
+                </div>
+                <div>
+                  <span className="text-xs font-bold text-emerald-800 dark:text-emerald-300 block">Update App (Clear Cache)</span>
+                  <span className="text-[11px] text-emerald-600/80 dark:text-emerald-400/80">Fetch latest version without losing data</span>
                 </div>
               </button>
             </div>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'surviva-offline-v2';
+const CACHE_NAME = 'surviva-offline-v3';
 
 // Dynamically determine base path from service worker location
 const BASE_PATH = self.location.pathname.substring(0, self.location.pathname.lastIndexOf('/') + 1);
