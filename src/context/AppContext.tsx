@@ -20,7 +20,7 @@ interface AppContextType {
   // Money Lent (Receivables)
   moneyLent: MoneyLent[];
   addMoneyLent: (item: Omit<MoneyLent, 'id' | 'remainingAmount' | 'status'>) => void;
-  recordLentRepayment: (id: string, amount: number) => void;
+  recordLentRepayment: (id: string, amount: number, accountId?: string, date?: string) => void;
   updateMoneyLent: (id: string, item: Partial<MoneyLent>) => void;
   deleteMoneyLent: (id: string) => void;
 
@@ -350,20 +350,42 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast(`Money lent to "${item.borrowerName}" recorded!`);
   };
 
-  const recordLentRepayment = (id: string, amount: number) => {
+  const recordLentRepayment = (id: string, amount: number, accountId?: string, date?: string) => {
+    const targetAcc = accountId ? accounts.find(a => a.id === accountId) : undefined;
+    const entryDate = date || new Date().toISOString().split('T')[0];
+
     setMoneyLent(prev => prev.map(item => {
       if (item.id !== id) return item;
       const newReceived = item.amountReceived + amount;
       const newRemaining = Math.max(0, item.totalAmount - newReceived);
       const newStatus = newRemaining === 0 ? 'fully_settled' : 'partially_settled';
+      const newEntry = {
+        id: 'rep-' + Date.now(),
+        amount,
+        date: entryDate,
+        accountId: targetAcc?.id,
+        accountName: targetAcc?.bankName
+      };
       return {
         ...item,
         amountReceived: newReceived,
         remainingAmount: newRemaining,
-        status: newStatus
+        status: newStatus,
+        repayments: [...(item.repayments || []), newEntry]
       };
     }));
-    showToast(`Repayment of ₹${amount.toLocaleString('en-IN')} recorded!`);
+
+    if (targetAcc) {
+      setAccounts(prev => prev.map(acc => {
+        if (acc.id === targetAcc.id) {
+          return { ...acc, balance: acc.balance + amount, updatedAt: new Date().toISOString() };
+        }
+        return acc;
+      }));
+      showToast(`₹${amount.toLocaleString('en-IN')} received & added to "${targetAcc.bankName}"!`);
+    } else {
+      showToast(`Repayment of ₹${amount.toLocaleString('en-IN')} recorded!`);
+    }
   };
 
   const updateMoneyLent = (id: string, item: Partial<MoneyLent>) => {

@@ -8,6 +8,15 @@ export interface BankAccount {
   updatedAt: string;
 }
 
+export interface LentRepaymentEntry {
+  id: string;
+  amount: number;
+  date: string;
+  accountId?: string;
+  accountName?: string;
+  notes?: string;
+}
+
 export interface MoneyLent {
   id: string;
   borrowerName: string; // Person who borrowed money
@@ -19,6 +28,7 @@ export interface MoneyLent {
   phone?: string;
   notes?: string;
   status: 'active' | 'partially_settled' | 'fully_settled';
+  repayments?: LentRepaymentEntry[];
 }
 
 export interface DebtLoan {
