@@ -16,6 +16,8 @@ interface AppContextType {
   addAccount: (acc: Omit<BankAccount, 'id' | 'updatedAt'>) => void;
   updateAccount: (id: string, acc: Partial<BankAccount>) => void;
   recordAccountReceipt: (accountId: string, amount: number, receivedFrom: string, date: string, note?: string) => void;
+  updateAccountReceipt: (accountId: string, receiptId: string, updated: { amount?: number; receivedFrom?: string; date?: string; note?: string }) => void;
+  deleteAccountReceipt: (accountId: string, receiptId: string) => void;
   deleteAccount: (id: string) => void;
 
   // Money Lent (Receivables)
@@ -360,6 +362,54 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }));
 
     showToast(`₹${amount.toLocaleString('en-IN')} received from "${newReceipt.receivedFrom}" in "${target.bankName}"!`);
+  };
+
+  const updateAccountReceipt = (
+    accountId: string,
+    receiptId: string,
+    updated: { amount?: number; receivedFrom?: string; date?: string; note?: string }
+  ) => {
+    setAccounts(prev => prev.map(a => {
+      if (a.id !== accountId || !a.receipts) return a;
+      const existing = a.receipts.find(r => r.id === receiptId);
+      if (!existing) return a;
+      const newAmount = updated.amount !== undefined ? updated.amount : existing.amount;
+      const diff = newAmount - existing.amount;
+      return {
+        ...a,
+        balance: Math.max(0, a.balance + diff),
+        updatedAt: new Date().toISOString(),
+        receipts: a.receipts.map(r =>
+          r.id === receiptId
+            ? {
+                ...r,
+                amount: newAmount,
+                receivedFrom: updated.receivedFrom !== undefined ? (updated.receivedFrom.trim() || r.receivedFrom) : r.receivedFrom,
+                date: updated.date !== undefined ? updated.date : r.date,
+                note: updated.note !== undefined ? (updated.note.trim() || undefined) : r.note
+              }
+            : r
+        )
+      };
+    }));
+    showToast(`Receipt updated!`);
+  };
+
+  const deleteAccountReceipt = (accountId: string, receiptId: string) => {
+    const acc = accounts.find(a => a.id === accountId);
+    const existing = acc?.receipts?.find(r => r.id === receiptId);
+    setAccounts(prev => prev.map(a => {
+      if (a.id !== accountId || !a.receipts) return a;
+      const target = a.receipts.find(r => r.id === receiptId);
+      if (!target) return a;
+      return {
+        ...a,
+        balance: Math.max(0, a.balance - target.amount),
+        updatedAt: new Date().toISOString(),
+        receipts: a.receipts.filter(r => r.id !== receiptId)
+      };
+    }));
+    showToast(existing ? `Receipt "${existing.receivedFrom}" deleted.` : `Receipt deleted.`, 'error');
   };
 
   const deleteAccount = (id: string) => {
@@ -894,6 +944,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       addAccount,
       updateAccount,
       recordAccountReceipt,
+      updateAccountReceipt,
+      deleteAccountReceipt,
       deleteAccount,
       moneyLent,
       addMoneyLent,

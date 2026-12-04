@@ -31,7 +31,7 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   isAddModalOpen: parentAddModalOpen,
   setIsAddModalOpen: parentSetAddModalOpen
 }) => {
-  const { accounts, addAccount, updateAccount, recordAccountReceipt, deleteAccount, survivalAnalysis, requestDeleteConfirm } = useApp();
+  const { accounts, addAccount, updateAccount, recordAccountReceipt, updateAccountReceipt, deleteAccountReceipt, deleteAccount, survivalAnalysis, requestDeleteConfirm } = useApp();
 
   const [internalModalOpen, setInternalModalOpen] = useState(false);
   const isModalOpen = parentAddModalOpen !== undefined ? parentAddModalOpen : internalModalOpen;
@@ -56,8 +56,12 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
   const [receiveDate, setReceiveDate] = useState(new Date().toISOString().split('T')[0]);
   const [receiveNote, setReceiveNote] = useState('');
 
-  // Expandable Breakup Div per Account
+  // Expandable Breakup Div per Account & Inline Receipt Edit
   const [expandedBreakupId, setExpandedBreakupId] = useState<string | null>(null);
+  const [editingReceiptId, setEditingReceiptId] = useState<string | null>(null);
+  const [editRecFrom, setEditRecFrom] = useState('');
+  const [editRecAmount, setEditRecAmount] = useState<number | ''>('');
+  const [editRecDate, setEditRecDate] = useState('');
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
 
@@ -392,28 +396,125 @@ export const AccountsManager: React.FC<AccountsManagerProps> = ({
                               No received entries logged yet. Tap <strong>Receive</strong> to record who gave money & date.
                             </p>
                           ) : (
-                            <div className="space-y-1 max-h-36 overflow-y-auto pr-0.5">
-                              {receipts.map((rec) => (
-                                <div
-                                  key={rec.id}
-                                  className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 dark:bg-slate-900/60 px-2 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800"
-                                >
-                                  <div className="min-w-0">
-                                    <div className="font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1">
-                                      <User className="w-3 h-3 text-indigo-500 shrink-0" />
-                                      <span className="truncate">{rec.receivedFrom}</span>
+                            <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
+                              {receipts.map((rec) => {
+                                const isEditingRec = editingReceiptId === rec.id;
+
+                                if (isEditingRec) {
+                                  return (
+                                    <div
+                                      key={rec.id}
+                                      className="p-2 rounded-lg bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-300 dark:border-indigo-700/60 space-y-1.5"
+                                    >
+                                      <div className="grid grid-cols-2 gap-1.5">
+                                        <input
+                                          type="text"
+                                          value={editRecFrom}
+                                          onChange={(e) => setEditRecFrom(e.target.value)}
+                                          placeholder="Received From"
+                                          className="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-[11px] font-semibold text-slate-900 dark:text-white focus:outline-none focus:border-indigo-500"
+                                        />
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={editRecAmount}
+                                          onChange={(e) => setEditRecAmount(e.target.value === '' ? '' : Number(e.target.value))}
+                                          placeholder="₹ Amount"
+                                          className="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-[11px] font-bold text-slate-900 dark:text-white text-right focus:outline-none focus:border-indigo-500"
+                                        />
+                                      </div>
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <input
+                                          type="date"
+                                          value={editRecDate}
+                                          onChange={(e) => setEditRecDate(e.target.value)}
+                                          className="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-md text-[10px] text-slate-700 dark:text-slate-200 focus:outline-none focus:border-indigo-500"
+                                        />
+                                        <div className="flex items-center gap-1">
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              const amt = parseNumber(editRecAmount);
+                                              if (amt > 0 && editRecFrom.trim()) {
+                                                updateAccountReceipt(acc.id, rec.id, {
+                                                  receivedFrom: editRecFrom.trim(),
+                                                  amount: amt,
+                                                  date: editRecDate || rec.date
+                                                });
+                                              }
+                                              setEditingReceiptId(null);
+                                            }}
+                                            className="p-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-md cursor-pointer"
+                                            title="Save"
+                                          >
+                                            <Check className="w-3 h-3" />
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setEditingReceiptId(null)}
+                                            className="p-1 bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-md cursor-pointer"
+                                            title="Cancel"
+                                          >
+                                            <X className="w-3 h-3" />
+                                          </button>
+                                        </div>
+                                      </div>
                                     </div>
-                                    <div className="text-[10px] text-slate-400 flex items-center gap-1">
-                                      <Calendar className="w-2.5 h-2.5" />
-                                      <span>{rec.date}</span>
-                                      {rec.note && <span className="truncate">• {rec.note}</span>}
+                                  );
+                                }
+
+                                return (
+                                  <div
+                                    key={rec.id}
+                                    className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 dark:bg-slate-900/60 px-2 py-1.5 rounded-lg border border-slate-100 dark:border-slate-800"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <div className="font-semibold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1">
+                                        <User className="w-3 h-3 text-indigo-500 shrink-0" />
+                                        <span className="truncate">{rec.receivedFrom}</span>
+                                      </div>
+                                      <div className="text-[10px] text-slate-400 flex items-center gap-1">
+                                        <Calendar className="w-2.5 h-2.5 shrink-0" />
+                                        <span>{rec.date}</span>
+                                        {rec.note && <span className="truncate">• {rec.note}</span>}
+                                      </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                                        +{formatCurrency(rec.amount)}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setEditingReceiptId(rec.id);
+                                          setEditRecFrom(rec.receivedFrom);
+                                          setEditRecAmount(rec.amount);
+                                          setEditRecDate(rec.date);
+                                        }}
+                                        className="p-1 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-md hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                                        title="Edit entry"
+                                      >
+                                        <Edit3 className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          requestDeleteConfirm({
+                                            title: 'Delete Received Entry',
+                                            message: `Delete "${rec.receivedFrom}" (${formatCurrency(rec.amount)})? This will also subtract it from "${acc.bankName}".`,
+                                            onConfirm: () => deleteAccountReceipt(acc.id, rec.id)
+                                          });
+                                        }}
+                                        className="p-1 text-slate-400 hover:text-rose-500 rounded-md hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                                        title="Delete wrong entry"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
                                     </div>
                                   </div>
-                                  <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                                    +{formatCurrency(rec.amount)}
-                                  </span>
-                                </div>
-                              ))}
+                                );
+                              })}
                               {openingOrOther !== 0 && (
                                 <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 px-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                                   <span>Opening / Other Balance</span>
