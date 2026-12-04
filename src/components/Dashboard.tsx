@@ -409,18 +409,26 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        {/* Right Col: Recent Daily Expenses */}
+        {/* Right Col: Daily Expenses Preview */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-xs space-y-3">
           <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
             <div>
-              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Recent Daily Expenses</h2>
-              <p className="text-[10px] text-slate-500 dark:text-slate-400">Latest entries</p>
+              <h2 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">Daily Expenses</h2>
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                Today: <strong className="text-rose-600 dark:text-rose-400">
+                  {formatCurrency(
+                    currentMonthExpenses
+                      .filter(e => e.date === new Date().toISOString().split('T')[0])
+                      .reduce((sum, e) => sum + e.amount, 0)
+                  )}
+                </strong> • Month: <strong className="text-slate-800 dark:text-slate-200">{formatCurrency(survivalAnalysis.actualSpentThisMonth)}</strong>
+              </p>
             </div>
             <button
               onClick={() => setActiveTab('expenses')}
-              className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold"
+              className="px-2.5 py-1 bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 rounded-lg text-[11px] font-bold transition cursor-pointer"
             >
-              All →
+              View Report →
             </button>
           </div>
 
@@ -437,8 +445,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              {currentMonthExpenses.slice(0, 4).map(exp => (
-                <div key={exp.id} className="p-2 bg-slate-50/70 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800/80 rounded-xl flex items-center justify-between text-xs">
+              {currentMonthExpenses.slice(0, 5).map(exp => (
+                <div
+                  key={exp.id}
+                  onClick={() => setActiveTab('expenses')}
+                  className="p-2 bg-slate-50/70 dark:bg-slate-800/50 hover:bg-slate-100/80 dark:hover:bg-slate-800 border border-slate-100 dark:border-slate-800/80 rounded-xl flex items-center justify-between text-xs cursor-pointer transition"
+                >
                   <div className="space-y-0.5 max-w-[65%]">
                     <p className="font-semibold text-slate-800 dark:text-slate-200 truncate text-[11px]">{exp.title}</p>
                     <p className="text-[10px] text-slate-400 truncate">{exp.categoryName} • {exp.date}</p>

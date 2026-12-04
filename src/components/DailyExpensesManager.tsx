@@ -72,6 +72,7 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFilterCategory, setSelectedFilterCategory] = useState<string>('all');
+  const [activeSubTab, setActiveSubTab] = useState<'report' | 'summary'>('report');
 
   const formatCurrency = (amt: number) => '₹' + amt.toLocaleString('en-IN');
 
@@ -114,7 +115,7 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
     return 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300';
   };
 
-  const resetForm = () => {
+  const openAddModal = () => {
     setEditingExpense(null);
     setTitle('');
     setAmount('');
@@ -123,6 +124,7 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
     setBankAccountId(accounts[0]?.id || '');
     setDeductFromAccount(true);
     setNotes('');
+    setIsModalOpen(true);
   };
 
   const startEditExpense = (exp: DailyExpense) => {
@@ -134,7 +136,7 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
     setBankAccountId(exp.bankAccountId || accounts[0]?.id || '');
     setDeductFromAccount(true);
     setNotes(exp.notes || '');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setIsModalOpen(true);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -171,7 +173,7 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
       }, deductFromAccount);
     }
 
-    resetForm();
+    setIsModalOpen(false);
   };
 
   // Filter current month expenses
@@ -186,56 +188,87 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
   });
 
   const totalSpentThisMonth = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
+  const filteredTotal = filteredExpenses.reduce((sum, e) => sum + e.amount, 0);
   const budgetUtilization = survivalAnalysis.monthlyBurnRate > 0 
     ? Math.min(100, Math.round((totalSpentThisMonth / survivalAnalysis.monthlyBurnRate) * 100))
     : 0;
 
+  // Build Category-wise Summary for selected month
+  const categorySummary = (() => {
+    const map = new Map<string, { id: string; name: string; total: number; count: number }>();
+    currentBudget.categories.forEach(cat => {
+      map.set(cat.id, { id: cat.id, name: cat.name, total: 0, count: 0 });
+    });
+    monthExpenses.forEach(exp => {
+      const existing = map.get(exp.categoryId);
+      if (existing) {
+        existing.total += exp.amount;
+        existing.count += 1;
+      } else {
+        map.set(exp.categoryId, {
+          id: exp.categoryId,
+          name: exp.categoryName,
+          total: exp.amount,
+          count: 1
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => b.total - a.total);
+  })();
+
   return (
-    <div className="space-y-4">
-      {/* Modern Top Overview Card (Compact) */}
-      <div className="relative overflow-hidden rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-2">
-              <span className="p-1 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
-                <ShoppingBag className="w-3.5 h-3.5" />
-              </span>
-              <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
-                Daily Expenses
-              </h1>
-              <span className="text-[11px] px-2 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border border-slate-200 dark:border-slate-700">
-                {selectedMonth}
-              </span>
+    <div className="space-y-3.5">
+      {/* Compact Header (Report Style) */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="p-1.5 rounded-xl bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 shrink-0">
+              <ShoppingBag className="w-4 h-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight truncate">
+                  Daily Expense Report
+                </h1>
+                <span className="text-[10px] px-2 py-0.2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold border border-slate-200 dark:border-slate-700 shrink-0">
+                  {selectedMonth}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                {monthExpenses.length} entries • Tracked against monthly budget
+              </p>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Auto-deducts from bank accounts and tracks against budget.
-            </p>
           </div>
 
           <div className="flex items-center justify-between sm:justify-end gap-3">
             <div className="text-left sm:text-right">
               <span className="text-[10px] text-slate-400 block font-semibold uppercase">Spent This Month</span>
-              <div className="text-xl font-extrabold text-rose-600 dark:text-rose-400 tracking-tight">
+              <div className="text-lg sm:text-xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
                 {formatCurrency(totalSpentThisMonth)}
               </div>
             </div>
-
-
+            <button
+              onClick={openAddModal}
+              className="py-2 px-3.5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 transition shadow-xs shrink-0 cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add Expense</span>
+            </button>
           </div>
         </div>
 
         {/* Budget Burn Progress Bar */}
-        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
-          <div className="flex items-center justify-between text-xs">
+        <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 space-y-1">
+          <div className="flex items-center justify-between text-[11px]">
             <span className="text-slate-600 dark:text-slate-400 flex items-center gap-1 font-medium">
               <TrendingDown className="w-3.5 h-3.5 text-rose-500" />
               Budget Utilization: <strong className="text-slate-900 dark:text-white font-bold">{budgetUtilization}%</strong>
             </span>
             <span className="text-slate-500 dark:text-slate-400">
-              {formatCurrency(totalSpentThisMonth)} of {formatCurrency(survivalAnalysis.monthlyBurnRate)} declared
+              {formatCurrency(totalSpentThisMonth)} / {formatCurrency(survivalAnalysis.monthlyBurnRate)}
             </span>
           </div>
-          <div className="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
             <div 
               className={`h-full rounded-full transition-all duration-500 ${
                 budgetUtilization > 90 ? 'bg-rose-500' : budgetUtilization > 70 ? 'bg-amber-500' : 'bg-indigo-500'
@@ -246,328 +279,298 @@ export const DailyExpensesManager: React.FC<DailyExpensesManagerProps> = ({
         </div>
       </div>
 
-      {/* Inline Quick Add / Edit Expense Card (No Popup Modal!) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xs">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <span className={`p-1 rounded-lg ${editingExpense ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20' : 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20'}`}>
-              {editingExpense ? <Edit3 className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            </span>
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white">
-              {editingExpense ? 'Modify Expense' : 'Quick Log Daily Expense'}
-            </h2>
-            {editingExpense && (
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold">
-                Editing
-              </span>
-            )}
-          </div>
-          {editingExpense && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-xs text-slate-500 hover:text-slate-800 dark:hover:text-white font-semibold flex items-center gap-1 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Cancel Edit</span>
-            </button>
-          )}
-        </div>
+      {/* 2 Sub-Tabs: Daily Expense Report & Category-wise Summary */}
+      <div className="grid grid-cols-2 gap-2 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-1.5 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('report')}
+          className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'report'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <span>Daily Expense Report</span>
+          <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+            activeSubTab === 'report' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+          }`}>
+            {monthExpenses.length}
+          </span>
+        </button>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {/* Row 1: Title & Amount */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Expense Title / Description <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Vegetables, Grocery Store, Milk, Petrol"
-                className="w-full px-3.5 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
-              />
-            </div>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('summary')}
+          className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+            activeSubTab === 'summary'
+              ? 'bg-indigo-600 text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
+          }`}
+        >
+          <span>Category-wise Summary</span>
+          <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+            activeSubTab === 'summary' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'
+          }`}>
+            {categorySummary.filter(c => c.total > 0).length}
+          </span>
+        </button>
+      </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Amount (₹) <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-2 text-slate-400 font-bold text-xs">₹</span>
+      {activeSubTab === 'report' ? (
+        <>
+          {/* Clean Filter Toolbar: Search + 'All' Button + Category Dropdown */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 shadow-xs space-y-2.5">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              {/* Search Box */}
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-2.5 w-3.5 h-3.5 text-slate-400" />
                 <input
                   type="text"
-                  required
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value === '' ? '' : Number(e.target.value.replace(/[^0-9.]/g, '')))}
-                  placeholder="0"
-                  className="w-full pl-7 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm font-bold text-slate-900 dark:text-white focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search by title, category, or note..."
+                  className="w-full pl-8 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/70 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
                 />
+                {searchQuery && (
+                  <button 
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-            </div>
-          </div>
 
-          {/* Row 2: Category, Date, Bank Account */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {/* Category Dropdown */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Budget Category
-              </label>
-              <select
-                value={categoryId}
-                onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-              >
-                {currentBudget.categories.map(cat => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Date */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Date
-              </label>
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-              />
-            </div>
-
-            {/* Bank Account */}
-            <div>
-              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1">
-                Deduct Account (Optional)
-              </label>
-              <select
-                value={bankAccountId}
-                onChange={(e) => setBankAccountId(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 cursor-pointer"
-              >
-                <option value="">No Account Deduction</option>
-                {accounts.map(acc => (
-                  <option key={acc.id} value={acc.id}>
-                    {acc.bankName} (₹{acc.balance.toLocaleString('en-IN')})
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Submit Action */}
-          <div className="flex items-center justify-between pt-1">
-            <span className="text-[11px] text-slate-400">
-              Directly logs into your monthly tracking.
-            </span>
-            <div className="flex items-center gap-2">
-              {editingExpense && (
+              {/* 'All' Option + Category Dropdown */}
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
-                  onClick={resetForm}
-                  className="py-2 px-3.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-750 text-slate-700 dark:text-slate-300 text-xs font-semibold rounded-xl transition cursor-pointer"
+                  onClick={() => setSelectedFilterCategory('all')}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shrink-0 ${
+                    selectedFilterCategory === 'all'
+                      ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
                 >
-                  Cancel
+                  All ({monthExpenses.length})
                 </button>
-              )}
-              <button
-                type="submit"
-                className="py-2 px-5 bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs sm:text-sm font-bold rounded-xl flex items-center gap-1.5 transition shadow-md shadow-indigo-600/20 cursor-pointer"
-              >
-                {editingExpense ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                <span>{editingExpense ? 'Save Changes' : 'Log Expense'}</span>
-              </button>
+
+                <div className="relative flex-1 sm:w-52">
+                  <Filter className="absolute left-2.5 top-2.5 w-3.5 h-3.5 text-indigo-500 pointer-events-none" />
+                  <select
+                    value={selectedFilterCategory}
+                    onChange={(e) => setSelectedFilterCategory(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:border-indigo-500 cursor-pointer"
+                  >
+                    <option value="all">Filter by Category...</option>
+                    {currentBudget.categories.map(c => {
+                      const count = monthExpenses.filter(e => e.categoryId === c.id).length;
+                      return (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({count})
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-slate-800/70">
+              <span>
+                Showing <strong className="text-slate-900 dark:text-white">{filteredExpenses.length}</strong> of {monthExpenses.length} expenses
+              </span>
+              <span>
+                Filtered Total: <strong className="text-rose-600 dark:text-rose-400 font-bold">{formatCurrency(filteredTotal)}</strong>
+              </span>
             </div>
           </div>
-        </form>
-      </div>
 
-      {/* Modern Filter & Search Toolbar */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl p-2.5 shadow-sm">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by title, category, or note..."
-              className="w-full pl-9 pr-8 py-2 bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700/70 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:bg-white dark:focus:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition"
-            />
-            {searchQuery && (
-              <button 
-                onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+          {/* Transaction Report List (Compact) */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
+            {filteredExpenses.length === 0 ? (
+              <div className="p-8 text-center space-y-2.5">
+                <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto border border-slate-200/60 dark:border-slate-700/60">
+                  <ShoppingBag className="w-5 h-5" />
+                </div>
+                <h3 className="text-sm font-bold text-slate-800 dark:text-white">No Expenses Found</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                  {searchQuery || selectedFilterCategory !== 'all' 
+                    ? 'No transactions match your current search or category filter.' 
+                    : 'You have not recorded any daily expenses for this month yet.'}
+                </p>
+                <button
+                  onClick={openAddModal}
+                  className="mt-1 py-1.5 px-3.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Expense</span>
+                </button>
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                {filteredExpenses.map(exp => {
+                  const account = accounts.find(a => a.id === exp.bankAccountId);
+                  const catClass = getCategoryBg(exp.categoryName);
+
+                  return (
+                    <div 
+                      key={exp.id} 
+                      className="p-3 sm:p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition flex items-center justify-between gap-2.5 group"
+                    >
+                      {/* Left: Category Icon & Details */}
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${catClass}`}>
+                          {getCategoryIcon(exp.categoryName)}
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
+                            {exp.title}
+                          </h4>
+
+                          <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            <span className="font-semibold text-slate-700 dark:text-slate-300">
+                              {exp.categoryName}
+                            </span>
+                            <span>•</span>
+                            <span className="flex items-center gap-0.5 text-slate-400 text-[10px]">
+                              <Calendar className="w-2.5 h-2.5" />
+                              {exp.date}
+                            </span>
+                            {account && (
+                              <>
+                                <span>•</span>
+                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
+                                  <Wallet className="w-2.5 h-2.5 text-emerald-500" />
+                                  {account.bankName}
+                                </span>
+                              </>
+                            )}
+                          </div>
+
+                          {exp.notes && (
+                            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 truncate max-w-md">
+                              "{exp.notes}"
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Right: Amount & Actions */}
+                      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                        <div className="text-right">
+                          <div className="text-sm sm:text-base font-extrabold text-rose-600 dark:text-rose-400 tracking-tight flex items-center justify-end">
+                            <ArrowDownRight className="w-3.5 h-3.5 mr-0.5" />
+                            {formatCurrency(exp.amount)}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-0.5">
+                          <button
+                            onClick={() => startEditExpense(exp)}
+                            className="p-1.5 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg hover:bg-indigo-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                            title="Edit Expense"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            onClick={() => {
+                              requestDeleteConfirm({
+                                title: 'Delete Expense',
+                                message: `Are you sure you want to delete "${exp.title}" (${formatCurrency(exp.amount)})?`,
+                                onConfirm: () => deleteDailyExpense(exp.id, true)
+                              });
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-lg hover:bg-rose-50 dark:hover:bg-slate-800 transition cursor-pointer"
+                            title="Delete Expense"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </div>
-
-          <div className="text-xs text-slate-500 dark:text-slate-400 px-2 font-medium self-end sm:self-center">
-            Showing <strong className="text-slate-900 dark:text-white">{filteredExpenses.length}</strong> of {monthExpenses.length} expenses
-          </div>
-        </div>
-
-        {/* Horizontal Category Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 text-xs">
-          <button
-            onClick={() => setSelectedFilterCategory('all')}
-            className={`px-3 py-1.5 rounded-xl font-semibold transition shrink-0 ${
-              selectedFilterCategory === 'all'
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
-            }`}
-          >
-            All Categories ({monthExpenses.length})
-          </button>
-          {currentBudget.categories.map(c => {
-            const count = monthExpenses.filter(e => e.categoryId === c.id).length;
-            const isSelected = selectedFilterCategory === c.id;
-            return (
-              <button
-                key={c.id}
-                onClick={() => setSelectedFilterCategory(c.id)}
-                className={`px-3 py-1.5 rounded-xl font-semibold transition shrink-0 flex items-center gap-1.5 ${
-                  isSelected
-                    ? 'bg-indigo-600 text-white shadow-sm'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
-              >
-                <span>{c.name}</span>
-                {count > 0 && (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                    isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
-                  }`}>
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Modern Transaction List (Compact) */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-        {filteredExpenses.length === 0 ? (
-          <div className="p-8 text-center space-y-2.5">
-            <div className="w-10 h-10 rounded-xl bg-slate-50 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto border border-slate-200/60 dark:border-slate-700/60">
-              <ShoppingBag className="w-5 h-5" />
+        </>
+      ) : (
+        /* Tab 2: Category-wise Summary */
+        <div className="space-y-3">
+          {/* Grand Total Strip */}
+          <div className="bg-gradient-to-r from-rose-50/80 via-white to-slate-50 dark:from-rose-950/20 dark:via-slate-900 dark:to-slate-900 border border-rose-200/80 dark:border-rose-900/40 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between shadow-xs">
+            <div>
+              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide block">
+                Total Spent ({selectedMonth})
+              </span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                Across {monthExpenses.length} {monthExpenses.length === 1 ? 'expense' : 'expenses'}
+              </span>
             </div>
-            <h3 className="text-sm font-bold text-slate-800 dark:text-white">No Expenses Found</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-              {searchQuery || selectedFilterCategory !== 'all' 
-                ? 'No transactions match your current search or category filter.' 
-                : 'You have not recorded any daily expenses for this month yet.'}
-            </p>
-            <button
-              onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-              className="mt-1 py-1.5 px-3.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold rounded-xl inline-flex items-center gap-1.5 transition shadow-xs cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Record Expense Above</span>
-            </button>
+            <div className="text-xl sm:text-2xl font-black text-rose-600 dark:text-rose-400 tracking-tight">
+              {formatCurrency(totalSpentThisMonth)}
+            </div>
           </div>
-        ) : (
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
-            {filteredExpenses.map(exp => {
-              const account = accounts.find(a => a.id === exp.bankAccountId);
-              const catClass = getCategoryBg(exp.categoryName);
+
+          {/* Compact Category Summary Cards Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3">
+            {categorySummary.map(cat => {
+              const sharePercent = totalSpentThisMonth > 0
+                ? Math.round((cat.total / totalSpentThisMonth) * 100)
+                : 0;
+              const catClass = getCategoryBg(cat.name);
 
               return (
-                <div 
-                  key={exp.id}
-                  className="p-3 sm:p-3.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition flex items-center justify-between gap-2.5 group"
+                <button
+                  type="button"
+                  key={cat.id}
+                  onClick={() => {
+                    setSelectedFilterCategory(cat.id);
+                    setActiveSubTab('report');
+                  }}
+                  className="text-left bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-600 rounded-2xl p-3.5 shadow-xs hover:shadow-sm transition flex flex-col justify-between gap-2.5 cursor-pointer group"
                 >
-                  {/* Left: Category Icon & Details */}
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${catClass}`}>
-                      {getCategoryIcon(exp.categoryName)}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <h4 className="font-bold text-slate-900 dark:text-white text-xs sm:text-sm truncate">
-                          {exp.title}
-                        </h4>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${catClass}`}>
+                        {getCategoryIcon(cat.name)}
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        <span className="font-semibold text-slate-700 dark:text-slate-300">
-                          {exp.categoryName}
-                        </span>
-                        <span>•</span>
-                        <span className="flex items-center gap-0.5 text-slate-400 text-[10px]">
-                          <Calendar className="w-2.5 h-2.5" />
-                          {exp.date}
-                        </span>
-                        {account && (
-                          <>
-                            <span>•</span>
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full border border-slate-200 dark:border-slate-700">
-                              <Wallet className="w-2.5 h-2.5 text-emerald-500" />
-                              {account.bankName}
-                            </span>
-                          </>
-                        )}
-                      </div>
-
-                      {exp.notes && (
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 truncate max-w-md">
-                          "{exp.notes}"
+                      <div className="min-w-0">
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                          {cat.name}
+                        </h3>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {cat.count} {cat.count === 1 ? 'entry' : 'entries'}
                         </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Right: Amount & Actions (Edit & Delete) */}
-                  <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-                    <div className="text-right">
-                      <div className="text-base sm:text-lg font-extrabold text-rose-600 dark:text-rose-400 tracking-tight flex items-center justify-end">
-                        <ArrowDownRight className="w-3.5 h-3.5 mr-0.5" />
-                        {formatCurrency(exp.amount)}
                       </div>
                     </div>
 
-                    {/* Action Buttons: Edit & Delete */}
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() => startEditExpense(exp)}
-                        className="p-2 text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl hover:bg-indigo-50 dark:hover:bg-slate-800 transition"
-                        title="Edit / Modify Expense"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </button>
-
-                      <button
-                        onClick={() => {
-                          requestDeleteConfirm({
-                            title: 'Delete Expense',
-                            message: `Are you sure you want to delete "${exp.title}" (${formatCurrency(exp.amount)})?`,
-                            onConfirm: () => deleteDailyExpense(exp.id, true)
-                          });
-                        }}
-                        className="p-2 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 rounded-xl hover:bg-rose-50 dark:hover:bg-slate-800 transition"
-                        title="Delete Expense"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                    <div className="text-right shrink-0">
+                      <div className={`text-base font-black tracking-tight ${
+                        cat.total > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400 dark:text-slate-500'
+                      }`}>
+                        {formatCurrency(cat.total)}
+                      </div>
+                      <span className="text-[10px] text-slate-400 font-semibold">
+                        {sharePercent}% of spent
+                      </span>
                     </div>
                   </div>
-                </div>
+
+                  <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-indigo-500 rounded-full transition-all duration-300"
+                      style={{ width: `${sharePercent}%` }}
+                    />
+                  </div>
+                </button>
               );
             })}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Add / Edit Expense Modal */}
       {isModalOpen && (
